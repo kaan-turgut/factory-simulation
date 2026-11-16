@@ -140,6 +140,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	floor_view.update_view(camera)
+	floor_view.update_audio(line, camera, camera.focus_point(), delta)
 	var previous_tick := line.elapsed_ticks
 	line.advance(delta)
 	if line.elapsed_ticks != previous_tick:
@@ -190,6 +191,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			camera.home()
 		KEY_G:
 			_toggle_grid(not _show_grid)
+		KEY_M:
+			hud.toggle_sound()
 		KEY_R:
 			_rotate_placement(-1 if event.shift_pressed else 1)
 

@@ -98,3 +98,36 @@ Downloaded on 2026-11-14 from https://poly.pizza. The CC-BY 3.0 models need this
 ```sh
 SRC=<folder> /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python tools/blender/build_site_props.py
 ```
+
+## Machine sounds: Freesound (CC0 1.0, public domain)
+
+Downloaded on 2026-11-17 from https://freesound.org as the site's high-quality previews (Ogg Vorbis). Every recording below is CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/), checked on its sound page; credit is given as thanks and for traceability.
+
+| Recording | Author | Source | Used in |
+| --- | --- | --- | --- |
+| Gas burner 01 | PegasusCZ | https://freesound.org/s/569332/ | `oven` |
+| Industrial fan | alexdarek | https://freesound.org/s/696180/ | `oven`, `enrober`, `conditioner` |
+| Oven_opening_closing_door_operating_fan_tray_metal | nickmaysoundmusic | https://freesound.org/s/503572/ | `oven_door` |
+| Industrial Conveyor Belt | Kinoton | https://freesound.org/s/519027/ | `enrober`, `wrapper`, `forming` |
+| IndustrialMachine | JohnyTud | https://freesound.org/s/712269/ | `extruder`, `gum_mixer` |
+| Paint mixer machine | pedrgloria | https://freesound.org/s/645117/ | `mixer`, `gum_mixer`, `extruder`, `spreader`, `forming` |
+| Conveyor belt | TiesWijnen | https://freesound.org/s/478247/ | `spreader`, `cutter`, `wallet_packer`, `cooling_tunnel`, `conditioner` |
+| paper cutter machine newspaper hydraulic or air pressure mechanical 4 cuts | kyles | https://freesound.org/s/405011/ | `cutter` (the four chops) |
+| Bag Sealing Machine | f-r-a-g-i-l-e | https://freesound.org/s/434699/ | `wrapper` |
+| vacuumpak-machine | +katzen+ | https://freesound.org/s/444574/ | `wallet_packer` |
+| machine for a bottles | Dalibor | https://freesound.org/s/34181/ | `bottle_filler` |
+| Compressed Air Pressure Release Valve Loop (Synthetic) | kkenny101 | https://freesound.org/s/861613/ | `bottle_filler` |
+| Drum washing machine drying clothes | lastraindrop | https://freesound.org/s/751348/ | `coating_pan` |
+| Rock tumbler filled with Obsidian | todorrobot | https://freesound.org/s/716692/ | `coating_pan` |
+| Large cooling fan sound | chungus43A | https://freesound.org/s/783837/ | `cooling_tunnel` |
+| forklift, lifting fork arm, electric | be_a_hero_not_a_patriot | https://freesound.org/s/460770/ | `forklift` |
+| Forklift reverse beeping | peridactyloptrix | https://freesound.org/s/221927/ | `forklift_beep` |
+| noisy industrial factory ambience2 with releases | kyles | https://freesound.org/s/455816/ | `hall` |
+
+### What was changed
+
+`assets/audio/*.ogg` are mixed from these recordings by `tools/audio/build_sounds.py`, run with Blender 5.3's Python (its `aud` module decodes and encodes; numpy does the mixing). Each machine loop layers one to three recordings: sections are cut, some are pitched (resampled) down or up, each layer is levelled, and the loop end is crossfaded into its start so it repeats without a click. The cutter's chops are cut out of the paper-cutter recording and placed in rhythm on a belt bed. Loops are levelled to -18 dB RMS with a soft peak limiter, mono for positional sounds and stereo for the hall bed, which is also low-passed. To rebuild, download the previews into one folder named by sound id (for example `569332.ogg`), then:
+
+```sh
+SOURCES=<folder> /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python tools/audio/build_sounds.py
+```

@@ -98,6 +98,11 @@ func fit_factory(center: Vector3, cells: Vector2i) -> void:
 	_update_transform()
 
 
+## The floor-level point the camera orbits, where the player is looking.
+func focus_point() -> Vector3:
+	return _focus
+
+
 func home() -> void:
 	_target_focus = _home_focus
 	_target_yaw = _yaw + wrapf(HOME_YAW - _yaw, -PI, PI)

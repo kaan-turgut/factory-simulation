@@ -37,6 +37,7 @@ Zoom in on the cream spreader, wafer cutter, cooling tunnel, and packaging lines
 | ERP laptop or E | Open ChocoERP |
 | Esc while ERP is open | Return to the factory |
 | Grid button or G | Show or hide the 1 m grid |
+| Sound button or M, volume slider | Machine sounds on or off, and their volume (saved in `user://audio.cfg`) |
 | Build Mode or B | Pause and open or close the layout editor |
 | Left drag in Build Mode | Move equipment and release to place |
 | R / Shift+R in Build Mode | Rotate clockwise / counterclockwise by 90° |
@@ -331,6 +332,7 @@ godot --headless --path . --script res://tests/instances_test.gd
 godot --headless --path . --script res://tests/floor_plan_test.gd
 godot --headless --path . --script res://tests/stage_overlap_test.gd
 godot --headless --path . --script res://tests/supply_risk_test.gd
+godot --headless --path . --script res://tests/machine_audio_test.gd
 ```
 
 On macOS, if Godot is installed in Applications, replace `godot` with `/Applications/Godot.app/Contents/MacOS/Godot`.

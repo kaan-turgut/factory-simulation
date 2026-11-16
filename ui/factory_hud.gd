@@ -5,6 +5,7 @@ const Line = preload("res://simulation/production_line.gd")
 const Palette = preload("res://ui/status_colors.gd")
 const Style = preload("res://ui/hud_style.gd")
 const Inspector = preload("res://ui/station_inspector.gd")
+const MachineAudio = preload("res://world/machine_audio.gd")
 const CLOCK := &"Clock"
 
 signal play_requested
@@ -36,6 +37,8 @@ var _hint: Label
 var _instance_label: Label
 var _cursor: Label
 var _grid_button: Button
+var _sound_button: Button
+var _volume: HSlider
 var _build_button: Button
 var build_panel: Control
 var _build_active := false
@@ -107,6 +110,15 @@ func set_hint(message: String) -> void:
 func set_cursor(copy: String, color: Color = Style.MUTED) -> void:
 	_cursor.text = copy
 	_cursor.modulate = color
+
+
+func toggle_sound() -> void:
+	_sound_button.button_pressed = not _sound_button.button_pressed
+	_store_sound()
+
+
+func _store_sound() -> void:
+	MachineAudio.save_settings(not _sound_button.button_pressed, _volume.value)
 
 
 func set_grid_button(enabled: bool) -> void:
@@ -261,14 +273,30 @@ func _build_controls() -> void:
 		_speed_buttons[speed] = button
 
 	_spacer(controls)
-	controls.add_child(_label("WASD · RMB Orbit · MMB Pan",
-		13, Style.MUTED))
 	_build_button = _button(controls, "Build Mode", func() -> void: build_requested.emit())
 	_build_button.toggle_mode = true
 	_build_button.tooltip_text = "Edit factory layout (B)"
 	_grid_button = _button(controls, "Grid", func() -> void: grid_requested.emit(_grid_button.button_pressed))
 	_grid_button.toggle_mode = true
 	_grid_button.tooltip_text = "Toggle the 1 m grid (G)"
+	MachineAudio.apply_settings()
+	var sound := _row(4)
+	controls.add_child(sound)
+	_sound_button = _button(sound, "Sound", func() -> void: _store_sound())
+	_sound_button.toggle_mode = true
+	_sound_button.set_pressed_no_signal(not MachineAudio.is_muted())
+	_sound_button.tooltip_text = "Machine sounds on or off (M)"
+	_volume = HSlider.new()
+	_volume.min_value = 0.0
+	_volume.max_value = 1.0
+	_volume.step = 0.05
+	_volume.value = MachineAudio.volume()
+	_volume.custom_minimum_size = Vector2(60, 0)
+	_volume.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_volume.focus_mode = Control.FOCUS_NONE
+	_volume.tooltip_text = "Sound volume"
+	_volume.value_changed.connect(func(_value: float) -> void: _store_sound())
+	sound.add_child(_volume)
 	var zoom := _row(4)
 	controls.add_child(zoom)
 	var zoom_out := _button(zoom, "−", func() -> void: zoom_requested.emit(false))

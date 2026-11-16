@@ -15,6 +15,7 @@ const LineModels = preload("res://world/line_models.gd")
 const GumModels = preload("res://world/gum_models.gd")
 const Site = preload("res://world/site_models.gd")
 const Grounds = preload("res://world/grounds_models.gd")
+const MachineAudio = preload("res://world/machine_audio.gd")
 const Palette = preload("res://ui/status_colors.gd")
 
 const INK := Color("#253541")
@@ -86,6 +87,7 @@ var _cream_motor: Node3D
 var _processing_models: Dictionary[StringName, Processing] = {}
 var _warehouse_views: Array[WarehouseView] = []
 var _cream_supplies: Array[Node3D] = []
+var _audio: MachineAudio
 
 
 func configure(floor_plan: Layout, erp_enabled: bool = false) -> void:
@@ -142,12 +144,21 @@ func configure(floor_plan: Layout, erp_enabled: bool = false) -> void:
 		_draw.batch_static(station, [station.beacon])
 	_logistics = Logistics.new(self, _draw, _stock, _erp_enabled, _industrial)
 	_logistics.freight_cage = _freight_cage
+	_audio = MachineAudio.new()
+	add_child(_audio)
+	_audio.configure(_equipment)
 
 
 func update_view(camera: Camera3D) -> void:
 	# Cut away the walls and roof bays that would block the camera.
 	if _hall != null:
 		_hall.update_view(camera)
+
+
+## Machine sounds follow the simulation every frame, also while paused so they can fade out.
+func update_audio(line: Line, camera: Camera3D, focus: Vector3, delta: float) -> void:
+	if _audio != null:
+		_audio.update(line, camera, focus, delta)
 
 
 func equipment_at(origin: Vector3, end: Vector3) -> StringName:
