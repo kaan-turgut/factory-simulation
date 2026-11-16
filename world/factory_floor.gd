@@ -330,8 +330,7 @@ func _build_hall() -> void:
 			_draw.box(self, grid.to_world(Vector2(x, z), 0.7), Vector3(0.44, 1.56, 0.36), INK)
 	_hall.build(self, grid, layout)
 	var aisle_end := layout.cart_aisle_end()
-	_strip(grid.origin.x + 1.5, grid.origin.x + aisle_end - 1.0, layout.lane_z(layout.walk_lane),
-		0.87, Color("#a6acaa"))
+	# The walk lane between the machine rows is painted by site_models as a grey epoxy walkway.
 	var lift_z := layout.lane_z(layout.lift_lane)
 	var side := layout.lift_side_x()
 	_strip(grid.origin.x + aisle_end - 1.8, side + 0.62, lift_z, 2.64, Color("#706e5d"))
@@ -349,9 +348,6 @@ func _build_hall() -> void:
 	for x in range(aisle_end - 1, width - 1):
 		_draw.box(self, grid.to_world(Vector2(x, layout.lift_lane), 0.029),
 			Vector3(0.43, 0.014, 0.057), SAFETY)
-	for x in range(2, aisle_end - 1, 2):
-		_draw.box(self, grid.to_world(Vector2(x, layout.walk_lane), 0.032),
-			Vector3(0.64, 0.014, 0.045), PALE)
 	_floor_text(grid.to_world(Vector2(30.5, 2.7), 0.04), "CHOCOLATE WORKS   /   02", PALE, 0.031)
 	_floor_text(grid.to_world(Vector2(width - 12.0, 2.9), 0.04), "FORKLIFT ONLY  ›", SAFETY, 0.025)
 	_floor_text(outbound, "OUTBOUND", SAFETY, 0.025)

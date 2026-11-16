@@ -15,6 +15,10 @@ const Layout = preload("res://layout/factory_layout.gd")
 
 const WALKWAY := Color("#4a7a5c")
 const WALK_EDGE := Color("#e8ece6")
+## The production aisle's walk lane: grey epoxy a shade darker than the slab, with soft edge lines.
+const AISLE_WALK := Color("#62696c")
+const AISLE_EDGE := Color("#aab1ae")
+const AISLE_WALK_WIDTH := 1.1
 const ZONE := Color("#e9b730")
 const FLOOR_Y := 0.0
 ## Downloaded safety props (assets/props, see CREDITS.md), built by tools/blender/build_safety_props.py.
@@ -199,25 +203,34 @@ func _walkways() -> void:
 		Rect2(14, 38.4, 67.4, 1.5)]
 	var green := _kit.make_surface(WALKWAY, 0.7, 0.0)
 	var edge := _kit.paint(WALK_EDGE)
-	var hall := Rect2(Vector2.ZERO, Vector2(_layout.grid.size)).grow(-0.3)
 	for walk in walks:
-		var along_x := walk.size.x >= walk.size.y
-		var length := walk.size.x if along_x else walk.size.y
-		var count := ceili(length / TILE)
-		for index in count:
-			var start := index * TILE
-			var span := minf(TILE, length - start)
-			var tile := Rect2(walk.position + (Vector2(start, 0) if along_x else Vector2(0, start)),
-				Vector2(span, walk.size.y) if along_x else Vector2(walk.size.x, span))
-			if not hall.encloses(tile) or _machines.any(func(area: Rect2) -> bool: return area.intersects(tile)):
-				continue
-			var middle := tile.get_center()
-			_floor(middle, tile.size, 0.01, 0.012, green)
-			for side: float in [-0.5, 0.5]:
-				var line := middle + (Vector2(0, side * (walk.size.y - 0.08)) if along_x else Vector2(side * (walk.size.x - 0.08), 0))
-				_floor(line, Vector2(span, 0.07) if along_x else Vector2(0.07, span), 0.01, 0.02, edge)
-			if index % 6 == 3:
-				_walker_symbol(middle, along_x, edge)
+		_walkway(walk, green, edge, 0.07)
+	# The walk lane between the two machine rows: the crew's main path along the production aisle.
+	var aisle_end := float(_layout.cart_aisle_end())
+	var lane := _layout.walk_lane
+	_walkway(Rect2(1.5, lane - AISLE_WALK_WIDTH * 0.5, aisle_end - 2.5, AISLE_WALK_WIDTH),
+		_kit.make_surface(AISLE_WALK, 0.78, 0.0), _kit.make_surface(AISLE_EDGE, 0.7, 0.0), 0.05)
+
+
+func _walkway(walk: Rect2, surface: Material, edge: Material, line_width: float) -> void:
+	var hall := Rect2(Vector2.ZERO, Vector2(_layout.grid.size)).grow(-0.3)
+	var along_x := walk.size.x >= walk.size.y
+	var length := walk.size.x if along_x else walk.size.y
+	var count := ceili(length / TILE)
+	for index in count:
+		var start := index * TILE
+		var span := minf(TILE, length - start)
+		var tile := Rect2(walk.position + (Vector2(start, 0) if along_x else Vector2(0, start)),
+			Vector2(span, walk.size.y) if along_x else Vector2(walk.size.x, span))
+		if not hall.encloses(tile) or _machines.any(func(area: Rect2) -> bool: return area.intersects(tile)):
+			continue
+		var middle := tile.get_center()
+		_floor(middle, tile.size, 0.01, 0.012, surface)
+		for side: float in [-0.5, 0.5]:
+			var line := middle + (Vector2(0, side * (walk.size.y - 0.08)) if along_x else Vector2(side * (walk.size.x - 0.08), 0))
+			_floor(line, Vector2(span, line_width) if along_x else Vector2(line_width, span), 0.01, 0.02, edge)
+		if index % 6 == 3:
+			_walker_symbol(middle, along_x, edge)
 
 
 func _walker_symbol(at: Vector2, along_x: bool, surface: Material) -> void:
