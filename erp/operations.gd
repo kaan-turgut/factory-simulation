@@ -572,6 +572,21 @@ func receive(id: String, qty: float) -> String:
 		String.num(stored, 3), catalog.materials[po.code].unit]
 
 
+# --- Semi-finished store capacity ------------------------------------------------
+
+## Kilograms held in the shared semi-finished store (SFG-WH).
+func sfg_used() -> float:
+	var kg := 0.0
+	for quantity in balances["SFG-WH"].values():
+		kg += float(quantity)
+	return kg
+
+
+## Kilograms that still fit in SFG-WH. Carts only head for the SFG dock with a load that fits.
+func sfg_room() -> float:
+	return maxf(0.0, catalog.sfg_capacity() - sfg_used())
+
+
 # --- Raw-material warehouse capacity -------------------------------------------
 
 ## Pallet positions occupied in RM-WH, optionally ignoring one material.

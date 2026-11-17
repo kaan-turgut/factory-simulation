@@ -1,4 +1,4 @@
-# Chocolate Works
+# Chicoletti Van Miller
 
 A playable 3D chocolate wafer factory built with **Godot 4.7.2** and GDScript. Run a simulation, follow carts and workers around the hall, and change settings to see where the line backs up.
 
@@ -61,7 +61,7 @@ The editor waits for active production and transport jobs to finish. An occupied
 
 Equipment can move along both floor axes. Workers, tray carts, and the material handler can take short detours from their main aisles to reach docks. On the default floor plan, move **Coater 02** to **X 58, Z 27** to place it behind the cooling tunnel, off the cart aisle.
 
-**Save Layout** writes only IDs, grid cells, and orientations to `user://factory_layout.json`. On macOS this is `~/Library/Application Support/Godot/app_userdata/Chocolate Works/factory_layout.json`. A new simulation instance uses the saved layout if it validates. A saved instance keeps its own placements unless there is a newer saved layout and the instance is safe to edit. Otherwise **Load Layout** can apply it once production is idle. The ERP **Save** button also includes the current placements in the operational save.
+**Save Layout** writes only IDs, grid cells, and orientations to `user://factory_layout.json`. On macOS this is `~/Library/Application Support/Godot/app_userdata/Chicoletti Van Miller/factory_layout.json`. A new simulation instance uses the saved layout if it validates. A saved instance keeps its own placements unless there is a newer saved layout and the instance is safe to edit. Otherwise **Load Layout** can apply it once production is idle. The ERP **Save** button also includes the current placements in the operational save.
 
 ### Defining a floor plan
 
@@ -97,7 +97,7 @@ For conversion, `layout.grid.to_world(Vector2(20.5, 14.5))` returns the center o
   - Running all lines flat out for 24 hours (three shifts) takes about 82 positions, one day of every racked material, so the racks hold roughly a day of production. The opening stock uses 69. Order too early or too much and trucks queue at the dock. Order too late and lines stop for material.
   - MRP flags requisitions and POs that will not fit when they arrive, and deliveries already waiting at the dock. The dashboard, inventory, procurement list and warehouse inspector show positions used. In 3D, the racks fill pallet by pallet: sack stacks for powders, wrapped cases for everything else.
 - **Late supplier deliveries.** Each new purchase order has a 25 % chance of arriving late. When the PO is created the simulation draws whether it will be late, how late, and when the supplier announces it. Lateness is normally distributed (mean 1, standard deviation 1, in lead times, floored at 0), so a late PO arrives at *created + (1 + lateness) × lead time*. The announcement comes at *created + U(0, 0.8) × lead time*; until then the PO shows its normal expected date, and MRP and the agent plan with that date. At the announcement the expected date moves, and **Procurement** marks the PO **Late** and shows both dates. Draws come from a seed and the PO number, so a run repeats exactly. Each new instance gets its own seed; unsaved runs and tests use seed 1. Agents change the settings with `set_supply_risk` (or `supply_risk` in a scenario) and can stop on the `po_late` event.
-- **Simulation instances.** Each instance is a separate saved run with its own name. A save holds the active catalog, schedules, release snapshots, actual progress, stock, reservations, pegging, in-flight logistics, purchases, and journal. Instances open paused. ChocoERP's **Save** writes the open instance, closing the game window saves it automatically, and **Main menu** in the bottom bar saves it and returns to the opening page. Saves live in `user://instances/`; on macOS that is `~/Library/Application Support/Godot/app_userdata/Chocolate Works/instances/`. A save from before instances existed is copied in once as **My factory**, and the original file is left in place.
+- **Simulation instances.** Each instance is a separate saved run with its own name. A save holds the active catalog, schedules, release snapshots, actual progress, stock, reservations, pegging, in-flight logistics, purchases, and journal. Instances open paused. ChocoERP's **Save** writes the open instance, closing the game window saves it automatically, and **Main menu** in the bottom bar saves it and returns to the opening page. Saves live in `user://instances/`; on macOS that is `~/Library/Application Support/Godot/app_userdata/Chicoletti Van Miller/instances/`. A save from before instances existed is copied in once as **My factory**, and the original file is left in place. The project was renamed from Chocolate Works, which moved this folder; the opening page copies the saves, layout and settings from `app_userdata/Chocolate Works/` once and leaves that folder untouched.
 
 **Auto Release** is off by default and saved with the simulation instance. When it is on, the running simulation releases planned orders once their immediate BOM components are physically available and unreserved. Eligible orders are considered by scheduled start, then priority. MRP proposals must still be converted into orders, and a released order waits for its scheduled start.
 
@@ -190,6 +190,7 @@ In a new simulation instance, ovens use about two minutes per batch and receive 
 - `materials.json`, `products.json`, and `boms.json` define the material IDs, product specs, opening balances, and multilevel recipes. An optional `planning` object on a material sets MRP lot sizing and safety time: `lot_size` (`EX`, `FX` or `PB`), `fixed_lot`, `period_seconds`, `min_lot`, `max_lot`, `rounding` and `safety_time` (simulated seconds). Carton mass and pallet mass derive from product specs. Each finished BOM uses one carton as its base and includes retail film, one carton and label, and the pallet allocation. Packaging with `packaging_role` set to `retail_wrap` uses one unit per consumer pack.
 - `routings.json` lists operation numbers and work center references. `work_centers.json` holds equipment IDs, capabilities, availability, and design limits. `production_versions.json` ties each SKU to a BOM version and routing version with lot and date limits. Dates are simulated seconds from the simulation start. A zero `valid_to` means open-ended.
 - `production_standards.json` holds native rates, batch parameters, residence limits, and yield by material, operation, and work center. Optional routing or production version references narrow applicability. `changeovers.json` defines cleaning and setup. `planning_examples.json` contains the example demand.
+- `storage_capacity.json` also limits the shared semi-finished store (`SFG-WH`, 2000 kg). Every intermediate (wafer sheets, cream, filled blocks, coated wafers, gum masses, centres and pellets) waits there between stages. A cart whose load does not fit stays at its machine, and the order shows "Waiting for SFG space", so a full store backs up the line. The SFG area behind the cutter holds pallet racks, shelving and floor bays that fill by kind of stock; older saves gain the larger area on load unless equipment stands in the way.
 - `scheduling.json` defines stage-to-material and work-center eligibility, handling estimates, and simulated daily availability intervals. The shipped calendar is 24/7.
 - `process_time_buffer` in `scheduling.json` (default 0.3) stretches the machine time of every planned order by that share, so ERP plans are conservative: the rate standards leave out cart handling, feeding and waiting for upstream lots. It affects planning only (MRP lead times, planned start and finish, first-lot timing), never how fast equipment runs. Scenarios can set `process_time_buffer`. Saved simulations gain it on load; their existing orders keep their dates.
 - `factory_layout.json` contains positions, footprints, ports, and the packaging WIP receiving bay. `storage_locations.json`, `suppliers.json`, and `simulation_defaults.json` contain locations, supplier offers, and operating defaults. `storage_capacity.json` sets the raw-material warehouse's pallet positions. Every purchased material in `materials.json` has a `storage` type (`rack`, `tank`, `pallet_store` or `shelf`), and racked ones a `pallet_qty` in their base unit.
@@ -243,6 +244,10 @@ Production rates use kilograms, pieces, or cartons per simulated hour, or timed 
 
 Capacity reductions must cover current stock and any incoming reservations. An oven batch's capacity is locked through cooking and unloading. Movement speeds can change while the simulation runs. Technical settings on an idle work center apply to future releases. Released orders keep the parameters they reserved. The forklift uses marked waypoints, and cart moves reserve the shared aisle one at a time. People use fixed pedestrian approaches and can pass one another.
 
+### Day and night
+
+The light follows the simulation clock, not your wall clock. **SIM TIME 00:00:00 is 06:00 in the morning**, so a new run starts just after sunrise, and SIM TIME 18:00:00 is midnight. Over each simulated 24 hours the sun rises at about 05:15, crosses the sky and sets at about 19:45; dawn and dusk are warm, and at night the sky goes dark blue. At night the hall is lit by an even, cool white light like fluorescent fittings, while the grounds outside go dark apart from the street lights and the lit gatehouse windows. The cycle stops when the simulation is paused and runs 60 times faster at 60×. It changes nothing in production. The colours, times and brightness are one table at the top of `world/day_night.gd`.
+
 ## AI planning agent (headless)
 
 An AI agent can plan and run the factory without the game window and without clicking through the ERP. It calls the same ERP functions as the terminal buttons, so it plays by the same rules as a human planner.
@@ -257,7 +262,7 @@ MRP commands mirror the MRP workspace: `run_mrp` returns numbered planned orders
 
 Time only moves when the agent calls `advance` or `run_until`. `run_until` stops at events such as a completed order, a received purchase, a supplier's late-delivery notice (`po_late`) or a missed due date. A 12-hour run simulates in a few seconds. `snapshot` and `restore` keep whole simulation states in memory, so an agent can test a change and then rewind. Runs are deterministic: late supplier deliveries are drawn from a seed (`set_supply_risk`), so the same seed and actions repeat exactly.
 
-**With Claude Code.** `.mcp.json` registers the bridge as the `chocolate-works` server. Open Claude Code in this folder, approve the server, and ask, for example: *Load res://scenarios/constrained_12h.json, plan the run, run it to the horizon, and report the bottlenecks with evidence and recommendations.* Set `GODOT_BIN` if Godot is not in `/Applications`.
+**With Claude Code.** `.mcp.json` registers the bridge as the `chicoletti-van-miller` server. Open Claude Code in this folder, approve the server, and ask, for example: *Load res://scenarios/constrained_12h.json, plan the run, run it to the horizon, and report the bottlenecks with evidence and recommendations.* Set `GODOT_BIN` if Godot is not in `/Applications`.
 
 **Without MCP.** Start the server and send lines with any language:
 
@@ -282,7 +287,7 @@ godot --path . -- --agent-port 8765
 python3 agent/mcp_bridge.py --connect 8765
 ```
 
-In Claude Code, change the `chocolate-works` entry in `.mcp.json` to `"args": ["agent/mcp_bridge.py", "--connect", "8765"]`, start the game first, then start the agent. The agent then plans the simulation you are looking at, and the ERP terminal shows its orders as it creates them.
+In Claude Code, change the `chicoletti-van-miller` entry in `.mcp.json` to `"args": ["agent/mcp_bridge.py", "--connect", "8765"]`, start the game first, then start the agent. The agent then plans the simulation you are looking at, and the ERP terminal shows its orders as it creates them.
 
 - Time commands play the simulation on screen and reply when the simulated time has passed, so they take real time: simulated seconds divided by the speed. The agent can choose 1×, 5×, 20× or the new 60× with `set_speed`. One simulated hour takes a minute at 60×.
 - After each time command the game pauses again until the agent's next move. You can pause, play, change speed, move the camera and open ERP at any time. Your own ERP actions change the same simulation the agent is running.
@@ -332,6 +337,7 @@ godot --headless --path . --script res://tests/instances_test.gd
 godot --headless --path . --script res://tests/floor_plan_test.gd
 godot --headless --path . --script res://tests/stage_overlap_test.gd
 godot --headless --path . --script res://tests/supply_risk_test.gd
+godot --headless --path . --script res://tests/sfg_capacity_test.gd
 godot --headless --path . --script res://tests/machine_audio_test.gd
 ```
 

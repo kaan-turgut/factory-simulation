@@ -57,6 +57,16 @@ var _frame: StandardMaterial3D
 var _steel: StandardMaterial3D
 var _daylight: StandardMaterial3D
 var _lens: StandardMaterial3D
+var _glow: StandardMaterial3D
+
+## Handles the day-night cycle (world/day_night.gd) retunes. Set by light() and build().
+var atmosphere: Environment
+var sun: DirectionalLight3D
+## Cool white light from above that stands in for the hall's lamps at night. It skips
+## render layer GROUNDS_LAYER, so only the hall is lit by it. Off (hidden) in daylight.
+var lamp_light: DirectionalLight3D
+## Render layer mask (layer 2) of everything outside the hall (grounds), excluded from lamp_light.
+const GROUNDS_LAYER := 2
 
 
 func _init(models: Industrial) -> void:
@@ -79,7 +89,7 @@ func _init(models: Industrial) -> void:
 
 ## Environment, haze and the directional light that stands in for daylight through the roof.
 func light(parent: Node3D) -> void:
-	var atmosphere := Environment.new()
+	atmosphere = Environment.new()
 	atmosphere.background_mode = Environment.BG_COLOR
 	# Hazy sky matching the fog, so the grass fades into the horizon.
 	atmosphere.background_color = Color("#a9b4ba")
@@ -97,7 +107,8 @@ func light(parent: Node3D) -> void:
 	var environment := WorldEnvironment.new()
 	environment.environment = atmosphere
 	parent.add_child(environment)
-	var sun := DirectionalLight3D.new()
+	sun = DirectionalLight3D.new()
+	sun.name = "Sun"
 	sun.rotation_degrees = Vector3(-58, -28, 0)
 	sun.light_color = Color("#fff0da")
 	sun.light_energy = 0.9
@@ -106,6 +117,30 @@ func light(parent: Node3D) -> void:
 	sun.shadow_blur = 1.4
 	sun.directional_shadow_max_distance = 133
 	parent.add_child(sun)
+	lamp_light = DirectionalLight3D.new()
+	lamp_light.name = "HallLampLight"
+	# Fluorescent white, tilted enough that machine sides catch some of it.
+	lamp_light.rotation_degrees = Vector3(-66, -20, 0)
+	lamp_light.light_color = Color("#eaf2ff")
+	lamp_light.light_energy = 0.0
+	lamp_light.light_specular = 0.3
+	lamp_light.shadow_enabled = false
+	lamp_light.light_cull_mask = 0xFFFFF & ~GROUNDS_LAYER
+	lamp_light.visible = false
+	parent.add_child(lamp_light)
+
+
+## Materials the day-night cycle retunes: lamp lenses, floor light pools, clerestory glazing.
+func lamp_lens() -> StandardMaterial3D:
+	return _lens
+
+
+func pool_glow() -> StandardMaterial3D:
+	return _glow
+
+
+func glazing() -> StandardMaterial3D:
+	return _daylight
 
 
 ## Builds walls, roof and floor light pools around a hall of grid.size cells.
@@ -344,6 +379,7 @@ func _bay(parent: Node3D, center: Vector3, span: float, rear: float) -> void:
 func _pools(parent: Node3D) -> void:
 	# Warm light under each lamp, drawn as one additive mesh instead of real lights.
 	var glow := StandardMaterial3D.new()
+	_glow = glow
 	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	glow.blend_mode = BaseMaterial3D.BLEND_MODE_ADD

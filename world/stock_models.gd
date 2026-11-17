@@ -9,8 +9,19 @@ const CARTON := Color("#dba36a")
 const PAPER := Color("#f2ebd6")
 const SACK := Color("#d9c8a0")
 const RAW := Color("#f4dfa9")
-const COOKED := Color("#dfa862")
+const COOKED := Color("#d6aa6e")
 const CHOCOLATE := Color("#783c30")
+## Baked wafer textures from tools/wafer/build_wafer.py: the sheet face (8 x 8 pockets per
+## tile) and the stack edge (two sheets per tile). Tile sizes are in metres.
+const WAFER_TOP_ALBEDO := preload("res://assets/wafer/top_albedo.png")
+const WAFER_TOP_NORMAL := preload("res://assets/wafer/top_normal.png")
+const WAFER_SIDE_ALBEDO := preload("res://assets/wafer/side_albedo.png")
+const WAFER_SIDE_NORMAL := preload("res://assets/wafer/side_normal.png")
+const WAFER_TOP_TILE := 0.24
+const WAFER_SIDE_TILE := 0.06
+const WAFER_PITCH := 0.03
+const WAFER_RIDGE_WIDTH := 0.008
+const WAFER_RIDGE_HEIGHT := 0.006
 
 class PalletView:
 	## Cartons are one MultiMesh: one draw call per pallet, the shown count is the
@@ -41,12 +52,13 @@ class PalletView:
 var _draw: Primitives
 var _wood: Dictionary[Color, StandardMaterial3D] = {}
 var _board: Dictionary[Color, StandardMaterial3D] = {}
-var _wafer: Dictionary[Color, StandardMaterial3D] = {}
+static var _wafer: Dictionary[Color, Array] = {}
+static var _wafer_flat: Dictionary[Color, StandardMaterial3D] = {}
+static var _wafer_meshes: Dictionary[Vector4, ArrayMesh] = {}
 var _grain: ImageTexture
 var _flutes: ImageTexture
 var _sack_mesh: ArrayMesh
 var _sack_surface: StandardMaterial3D
-var _waffle: ImageTexture
 var _tape: StandardMaterial3D
 var _printed: Dictionary[String, StandardMaterial3D] = {}
 var _carton_mesh: ArrayMesh
@@ -90,10 +102,123 @@ func instanced_sack() -> Array:
 	return [_sack_mesh, surface]
 
 
-func _wafer_sheet(color: Color) -> StandardMaterial3D:
+## Sheet-face and stack-edge materials for a bake shade (texture x colour).
+static func wafer_surfaces(color: Color) -> Array:
 	if not _wafer.has(color):
-		_wafer[color] = _textured(color, _waffle, 0.8, 9.0)
+		_wafer[color] = [
+			_baked(color, WAFER_TOP_ALBEDO, WAFER_TOP_NORMAL, 0.8),
+			_baked(color, WAFER_SIDE_ALBEDO, WAFER_SIDE_NORMAL, 0.6),
+		]
 	return _wafer[color]
+
+
+## Sheet face mapped in world space, for primitive boxes that have no wafer UVs
+## (belt loads in processing_models). Sides show a sliver of the same face.
+static func wafer_triplanar(color: Color) -> StandardMaterial3D:
+	if not _wafer_flat.has(color):
+		var surface := _baked(color, WAFER_TOP_ALBEDO, WAFER_TOP_NORMAL, 0.8)
+		surface.uv1_triplanar = true
+		surface.uv1_world_triplanar = false
+		surface.uv1_triplanar_sharpness = 6.0
+		surface.uv1_scale = Vector3.ONE / WAFER_TOP_TILE
+		_wafer_flat[color] = surface
+	return _wafer_flat[color]
+
+
+static func _baked(color: Color, albedo: Texture2D, normal: Texture2D, depth: float) -> StandardMaterial3D:
+	var surface := StandardMaterial3D.new()
+	surface.albedo_color = color
+	surface.albedo_texture = albedo
+	surface.normal_enabled = true
+	surface.normal_texture = normal
+	surface.normal_scale = depth
+	surface.roughness = 0.82
+	surface.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	return surface
+
+
+## A wafer stack, base at y = 0. The top sheet carries a real ridge grid (WAFER_PITCH,
+## aligned with the texture's pockets) so the pockets have depth and the edges a
+## crenellated outline; about 10 triangles per ridge. Surface 0 is the sheet faces and
+## ridges, surface 1 the four layered edges. UVs are in metres over the tile sizes.
+## `ridges` false gives a plain box (coated or gum stacks).
+static func wafer_mesh(size: Vector3, ridges: bool = true) -> ArrayMesh:
+	var key := Vector4(size.x, size.y, size.z, 1.0 if ridges else 0.0)
+	if _wafer_meshes.has(key):
+		return _wafer_meshes[key]
+	var h := size * 0.5
+	var body := size.y - (WAFER_RIDGE_HEIGHT if ridges else 0.0)
+	var faces := SurfaceTool.new()
+	faces.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var edges := SurfaceTool.new()
+	edges.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# Pocket floor (or plain top) and underside.
+	_wafer_quad(faces, Vector3(0, body, 0), Vector3.UP, Vector3.RIGHT, Vector3.FORWARD, Vector2(h.x, h.z), false)
+	_wafer_quad(faces, Vector3.ZERO, Vector3.DOWN, Vector3.RIGHT, Vector3.BACK, Vector2(h.x, h.z), false)
+	# Layered edges up to the pocket floor; the stack's top sheet starts at y = body.
+	var hb := body * 0.5
+	for side in [[Vector3.BACK, Vector3.RIGHT, h.z, h.x], [Vector3.FORWARD, Vector3.LEFT, h.z, h.x],
+			[Vector3.RIGHT, Vector3.FORWARD, h.x, h.z], [Vector3.LEFT, Vector3.BACK, h.x, h.z]]:
+		var normal: Vector3 = side[0]
+		_wafer_quad(edges, Vector3(0, hb, 0) + normal * float(side[2]), normal, side[1], Vector3.UP,
+			Vector2(side[3], hb), true, body)
+	if ridges:
+		var w := WAFER_RIDGE_WIDTH * 0.5
+		for axis in 2:
+			# Ridges across x (axis 0, running along z) and across z (axis 1, along x).
+			var span := h.x if axis == 0 else h.z
+			var run := h.z if axis == 0 else h.x
+			var lines: Array[float] = [-(span - w), span - w]
+			var count := floori((span - w) / WAFER_PITCH)
+			for k in range(-count, count + 1):
+				if absf(k * WAFER_PITCH) < span - w - WAFER_PITCH * 0.5:
+					lines.append(k * WAFER_PITCH)
+			for at in lines:
+				var centre := Vector3(at, 0, 0) if axis == 0 else Vector3(0, 0, at)
+				var across := Vector3.RIGHT if axis == 0 else Vector3.BACK
+				var along := Vector3.BACK if axis == 0 else Vector3.RIGHT
+				var top := Vector3(0, size.y, 0) + centre
+				var mid := Vector3(0, body + WAFER_RIDGE_HEIGHT * 0.5, 0) + centre
+				var rh := WAFER_RIDGE_HEIGHT * 0.5
+				_wafer_quad(faces, top, Vector3.UP, across, along, Vector2(w, run), false)
+				for sign: float in [-1.0, 1.0]:
+					var n := across * sign
+					_wafer_quad(faces, mid + n * w, n, n.cross(Vector3.UP) * -1.0, Vector3.UP, Vector2(run, rh), false)
+					var e := along * sign
+					_wafer_quad(faces, mid + e * run, e, e.cross(Vector3.UP) * -1.0, Vector3.UP, Vector2(w, rh), false)
+	var mesh := ArrayMesh.new()
+	faces.generate_tangents()
+	faces.commit(mesh)
+	edges.generate_tangents()
+	edges.commit(mesh)
+	_wafer_meshes[key] = mesh
+	return mesh
+
+
+## One quad, wound to face `normal` (right x up = normal). Sheet faces are mapped by
+## position over WAFER_TOP_TILE; layered edges run their sheets down from `top`.
+static func _wafer_quad(tool: SurfaceTool, center: Vector3, normal: Vector3, right: Vector3, up: Vector3,
+		half: Vector2, layered: bool, top: float = 0.0) -> void:
+	var corners := [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]
+	var points: Array[Vector3] = []
+	var uvs: Array[Vector2] = []
+	for corner: Vector2 in corners:
+		var p := center + right * corner.x * half.x + up * corner.y * half.y
+		points.append(p)
+		if layered:
+			uvs.append(Vector2(corner.x * half.x, top - p.y) / WAFER_SIDE_TILE)
+		elif absf(normal.y) > 0.5:
+			uvs.append(Vector2(p.x, p.z) / WAFER_TOP_TILE)
+		elif absf(normal.x) > 0.5:
+			uvs.append(Vector2(p.z, -p.y) / WAFER_TOP_TILE)
+		else:
+			uvs.append(Vector2(p.x, -p.y) / WAFER_TOP_TILE)
+	# Keep the winding outward whatever axes the caller passed.
+	var order := [0, 2, 1, 0, 3, 2] if right.cross(up).dot(normal) > 0.0 else [0, 1, 2, 0, 2, 3]
+	for i in order:
+		tool.set_normal(normal)
+		tool.set_uv(uvs[i])
+		tool.add_vertex(points[i])
 
 
 func _textured(color: Color, texture: Texture2D, roughness: float, scale: float) -> StandardMaterial3D:
@@ -128,13 +253,6 @@ func _build_textures() -> void:
 		for x in 32:
 			flutes.set_pixel(x, y, Color(shade, shade * 0.99, shade * 0.97))
 	_flutes = _tile(flutes)
-	var waffle := Image.create_empty(16, 16, false, Image.FORMAT_RGBA8)
-	waffle.fill(Color(1, 1, 1))
-	for i in 16:
-		for j in [0, 1, 8, 9]:
-			waffle.set_pixel(i, j, Color(0.72, 0.68, 0.64))
-			waffle.set_pixel(j, i, Color(0.72, 0.68, 0.64))
-	_waffle = _tile(waffle)
 
 
 func _tile(image: Image) -> ImageTexture:
@@ -252,16 +370,23 @@ func _sack_texture() -> ImageTexture:
 	return ImageTexture.create_from_image(image)
 
 
-func wafer(parent: Node3D, at: Vector3, color: Color, size: Vector3) -> Node3D:
+## A stack of baked wafer sheets. Child 0 is the mesh, so callers can tint a coated
+## stack with `material_override` and clear it to show the bare bake again.
+## `plain` stacks have no bake texture: enrobed chocolate hides the pockets, and gum
+## sheets borrow this shape.
+func wafer(parent: Node3D, at: Vector3, color: Color, size: Vector3, plain: bool = false) -> Node3D:
 	var stack := Node3D.new()
 	stack.position = at
 	parent.add_child(stack)
-	_draw.box(stack, Vector3(0, size.y * 0.5, 0), size, color).material_override = _wafer_sheet(color)
-	# Sheet edges on the long sides show the layered stack.
-	for index in 3:
-		var y := size.y * (0.25 + index * 0.25)
-		for z: float in [-0.5, 0.5]:
-			_draw.box(stack, Vector3(0, y, z * (size.z + 0.004)), Vector3(size.x * 0.98, 0.006, 0.004), color.darkened(0.3))
+	var sheets := MeshInstance3D.new()
+	sheets.mesh = wafer_mesh(size, not plain)
+	stack.add_child(sheets)
+	if plain:
+		sheets.material_override = _draw.material(color)
+	else:
+		var surfaces := wafer_surfaces(color)
+		sheets.set_surface_override_material(0, surfaces[0])
+		sheets.set_surface_override_material(1, surfaces[1])
 	return stack
 
 

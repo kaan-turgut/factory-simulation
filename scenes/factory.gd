@@ -140,6 +140,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	floor_view.update_view(camera)
+	floor_view.update_daylight(line)
 	floor_view.update_audio(line, camera, camera.focus_point(), delta)
 	var previous_tick := line.elapsed_ticks
 	line.advance(delta)
@@ -367,7 +368,7 @@ func _update_build_panel() -> void:
 	var center := line.erp.catalog.center_at(item.id) if line.erp != null else {}
 	var title := String(center.get("description", {
 		&"Hopper": "Ingredient hopper", &"Warehouse": "Finished goods warehouse",
-		&"PackagingWIP": "Packaging WIP", &"Palletizer": "Palletizing bays", &"SFGWarehouse": "Wafer stock"
+		&"PackagingWIP": "Packaging WIP", &"Palletizer": "Palletizing bays", &"SFGWarehouse": "Semi-finished stock"
 	}.get(item.id, String(item.id).capitalize())))
 	var footprint := item.footprint()
 	var details := "ID %s%s\nCell (%d, %d) · %d × %d cells · %d°\nElevation %.1f m · Height %.2f m" % [
@@ -626,6 +627,7 @@ func _refresh() -> void:
 func _rebuild_world() -> void:
 	var layout := line.layout
 	floor_view.configure(layout, erp_enabled)
+	floor_view.update_daylight(line)
 	if erp_enabled and not _highlighted_order.is_empty():
 		floor_view.show_route(line.erp.orders.get(_highlighted_order, {}))
 	if grid_view != null:

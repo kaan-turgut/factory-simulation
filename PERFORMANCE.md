@@ -1,4 +1,4 @@
-# Chocolate Works scalability profile
+# Chicoletti Van Miller scalability profile
 
 **CPU-side 3D rendering was the first limit.** The 64-machine test held 30 FPS. The 128-machine stress test dropped to 15.7 FPS, with a median 50.3 ms spent in the CPU renderer against a 33.3 ms frame budget.
 
@@ -160,3 +160,16 @@ The setup matches the gum hall run above, with the new standard layout and the s
 | Gum hall, previous layout | 1,097 | 253,664 | 7.03–7.06 | 30.0 |
 | Zoned layout with site details | 1,172 | 320,068 | 7.13–7.21 | 30.0 |
 | With wall pipes and cartons; dock squares and aisle paint removed (one run) | 1,229 | 363,590 | 5.99 | 30.0 |
+
+## Day-night cycle (Nov 2026)
+
+Godot 4.7.2 Compatibility, M4 Pro, 1280 × 800, **uncapped** (max FPS 0, vsync off), default ERP scene with a new simulation instance, home overview, playing at 1×, 60 warm-up and 300 measured frames. The time of day was set with `daylight.apply(hour)`.
+
+| Build / time of day | Draw calls p50 | Primitives p50 | Render CPU p50 (ms) | Uncapped FPS |
+| --- | ---: | ---: | ---: | ---: |
+| Before (fixed daylight) | 2,018–2,048 | 0.91–1.07 M | 5.16–5.83 | 137–143 |
+| Noon (12:30) | 2,018 | 1.07 M | 4.5–5.5 | 119–145 |
+| 06:00 start (low sun, long shadows) | 2,131 | 1.23 M | 4.9–5.6 | 114–143 |
+| Midnight (no sun shadows) | 1,294 | 0.58 M | 3.6 | 143–145 |
+
+Uncapped FPS varied by about 25 FPS between back-to-back runs of the same hour, so it does not separate the hours. Draw calls and primitives do: noon matches the old fixed sun exactly, a low sun adds about 15 % primitives to the shadow pass, and night skips the shadow pass. The cycle itself retunes at most once per simulated minute.

@@ -34,6 +34,8 @@ var _root: Node3D
 var _routes: Array = []
 var _taken: Array[Rect2] = []
 var _machines: Array[Rect2] = []
+## Staff rooms that were built, so loose cartons stay out of them.
+var _rooms: Array[Rect2] = []
 var _wood: StandardMaterial3D
 var _white: StandardMaterial3D
 var _office_wall: StandardMaterial3D
@@ -81,18 +83,30 @@ func build(parent: Node3D, layout: Layout, kit: Industrial, draw: Primitives, st
 # --- Staff rooms ------------------------------------------------------------------
 
 func _staff_rooms() -> void:
-	# Lab, office and maintenance workshop form one block along the rear hall wall, sharing walls
-	# (the workshop is the wide room on the right). The canteen and the changing room share a wall
-	# against the finished goods warehouse's west wall. Doors face the open bay.
+	# All staff rooms form one block along the rear hall wall between the two warehouses, each
+	# sharing its west wall with the room before it: QC lab, office, maintenance workshop,
+	# changing room and canteen. Doors face the open bay.
+	var rooms := {
+		"lab": Rect2(33, 64.2, 9, 10.5),
+		"office": Rect2(42, 64.2, 11, 10.5),
+		"workshop": Rect2(53, 64.2, 10, 10.5),
+		"changing": Rect2(63, 64.2, 11, 10.5),
+		"canteen": Rect2(74, 64.2, 11, 10.5)}
 	var placed := {
-		"lab": _lab(Rect2(33, 64.2, 9, 10.5), Vector2(37.5, 64.2), [1]),
-		"office": _office(Rect2(42, 64.2, 11, 10.5), Vector2(47.5, 64.2), [1, 2]),
-		"workshop": _workshop(Rect2(53, 64.2, 18, 10.5)),
-		"changing": _changing_room(Rect2(75.6, 40.6, 11, 10), Vector2(75.6, 45.6), [3]),
-		"canteen": _canteen(Rect2(75.6, 50.6, 11, 10), Vector2(75.6, 55.6), [3, 0])}
+		"lab": _lab(rooms.lab, _front_door(rooms.lab), [1]),
+		"office": _office(rooms.office, _front_door(rooms.office), [1, 2]),
+		"workshop": _workshop(rooms.workshop),
+		"changing": _changing_room(rooms.changing, _front_door(rooms.changing), [1, 2]),
+		"canteen": _canteen(rooms.canteen, _front_door(rooms.canteen), [1, 2])}
 	for room in placed:
-		if not placed[room]:
+		if placed[room]:
+			_rooms.append(rooms[room])
+		else:
 			push_warning("Site: no room for the " + room)
+
+
+func _front_door(room: Rect2) -> Vector2:
+	return Vector2(room.get_center().x, room.position.y)
 
 
 func _handler_desk() -> void:
@@ -540,7 +554,8 @@ func _changing_room(lockers: Rect2, door: Vector2, skip: Array) -> bool:
 	for z: float in [-1.6, 0.0, 1.6]:
 		_kit.box(bench, Vector3(0, 0.22, z), Vector3(0.35, 0.44, 0.06), _kit.polished)
 	_commit(bench)
-	var wash := _prop(Vector2(lockers.get_center().x, lockers.position.y + 0.8))
+	# Beside the door, so everyone passes it on the way out to the floor.
+	var wash := _prop(Vector2(door.x + 2.0, lockers.position.y + 0.8))
 	_hand_wash(wash)
 	_commit(wash)
 	return true
@@ -564,7 +579,7 @@ func _workshop(area: Rect2) -> bool:
 		k.box(_root, post + Vector3(0, 0.25, 0), Vector3(0.15, 0.12, 0.15), k.frame_dark)
 	_floor(door + Vector2(0, -0.6), Vector2(2.0, 1.0), 0.01, 0.012, k.hazard)
 	var rear := area.end.y - 0.45
-	for index in 3:
+	for index in 2:
 		var bench := _prop(Vector2(area.position.x + 3.0 + index * 3.4, rear), PI)
 		k.box(bench, Vector3(0, 0.88, 0), Vector3(2.4, 0.06, 0.8), _wood)
 		k.box(bench, Vector3(0, 0.45, -0.25), Vector3(2.3, 0.7, 0.3), k.paint(Color("#3d6f8f")))
@@ -890,7 +905,7 @@ func _cartons() -> void:
 	var random := RandomNumberGenerator.new()
 	random.seed = 4021
 	var areas: Array[Rect2] = [Rect2(56, 31, 26, 7), Rect2(55, 21, 20, 4), Rect2(19, 41, 12, 10), Rect2(58, 82, 26, 5),
-		Rect2(34, 82, 20, 3), Rect2(84, 40, 32, 8), Rect2(14, 31, 30, 7), Rect2(87, 58, 30, 3), Rect2(76, 53.5, 10, 6)]
+		Rect2(34, 82, 20, 3), Rect2(84, 40, 32, 8), Rect2(14, 31, 30, 7), Rect2(87, 58, 30, 3)]
 	var placed := 0
 	for attempt in 220:
 		if placed >= 46:
@@ -901,8 +916,18 @@ func _cartons() -> void:
 		var size := Vector3(random.randf_range(0.35, 0.6), random.randf_range(0.22, 0.4), random.randf_range(0.3, 0.5))
 		var yaw := random.randf() * TAU
 		var seed := random.randi()
+		if _in_room(at):
+			continue
 		if _place(at, Vector2(0.9, 0.9), yaw, func(prop: Node3D) -> void: _loose_carton(prop, kind, size, seed)):
 			placed += 1
+
+
+## Loose cartons belong on the hall floor, never inside a staff room.
+func _in_room(at: Vector2) -> bool:
+	for room in _rooms:
+		if room.grow(0.5).has_point(at):
+			return true
+	return false
 
 
 func _loose_carton(prop: Node3D, kind: int, size: Vector3, seed: int) -> void:

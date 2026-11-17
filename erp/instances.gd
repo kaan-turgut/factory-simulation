@@ -14,6 +14,41 @@ static var import_legacy := true
 ## The instance the factory scene should open next: {"id": String, "new": bool}. Set by the opening page.
 static var pending := {}
 
+## The project was renamed from "Chocolate Works", which moved Godot's user folder
+## (app_userdata/<project name>). Files left in the old folder are copied over once.
+const PREVIOUS_USER_FOLDER := "Chocolate Works"
+const ADOPTED_MARKER := "user://adopted_previous_user_data"
+const NOT_ADOPTED := ["logs", "shader_cache", "objectdb_snapshots"]
+
+
+## Copy the player's saves, layout and settings from the pre-rename user folder, once. Never
+## overwrites a file that already exists here and leaves the old folder untouched.
+static func adopt_previous_user_data() -> int:
+	if directory != "user://instances" or FileAccess.file_exists(ADOPTED_MARKER):
+		return 0
+	var here := OS.get_user_data_dir()
+	var old := here.get_base_dir().path_join(PREVIOUS_USER_FOLDER)
+	var copied := 0
+	if old != here and DirAccess.dir_exists_absolute(old):
+		copied = _copy_tree(old, here, true)
+	var marker := FileAccess.open(ADOPTED_MARKER, FileAccess.WRITE)
+	if marker != null:
+		marker.store_line("Copied %d files from %s" % [copied, old])
+	return copied
+
+
+static func _copy_tree(from: String, to: String, top: bool) -> int:
+	var copied := 0
+	DirAccess.make_dir_recursive_absolute(to)
+	for name in DirAccess.get_files_at(from):
+		var target := to.path_join(name)
+		if not FileAccess.file_exists(target) and DirAccess.copy_absolute(from.path_join(name), target) == OK:
+			copied += 1
+	for name in DirAccess.get_directories_at(from):
+		if not (top and name in NOT_ADOPTED):
+			copied += _copy_tree(from.path_join(name), to.path_join(name), false)
+	return copied
+
 
 static func list() -> Array:
 	var rows := _read()

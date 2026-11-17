@@ -30,7 +30,7 @@ const STATIONS := {
 	&"WalletPacker": ["Wallet Packer 01", "BLISTER WALLET LINE", []],
 	&"BottleFiller": ["Bottle Filler 01", "BOTTLE LINE", []],
 	&"RawWarehouse": ["Raw material warehouse", "ERP  ·  RM-WH", []],
-	&"SFGWarehouse": ["Wafer stock", "ERP  ·  SFG-WH", []],
+	&"SFGWarehouse": ["Semi-finished stock", "ERP  ·  SFG-WH", []],
 	&"Platform": ["Ingredient platform", "LAYOUT  ·  ELEVATED FLOOR", []],
 	&"Stairs": ["Platform stairs", "LAYOUT  ·  ACCESS", []],
 	&"RawParking": ["Raw cart parking", "LAYOUT  ·  PARKING", []],
@@ -219,11 +219,19 @@ func refresh(line: Line) -> void:
 				elif cell.standard.model == "batch":
 					_readout.text += "\nBatch remaining   %.1f s" % cell.remaining
 		&"SFGWarehouse":
-			var total := 0.0
-			for quantity in line.erp.balances["SFG-WH"].values():
-				total += float(quantity)
-			_status("SFG-WH · Wafer stock", Palette.SFG)
-			_readout.text = "%.1f kg received at the tray-cart dock." % total
+			var used: float = line.erp.sfg_used()
+			var capacity: float = line.erp.catalog.sfg_capacity()
+			var full := not line.sfg_waiting.is_empty()
+			_status("SFG-WH · %.0f / %.0f kg" % [used, capacity], Palette.BLOCKED if full else Palette.SFG)
+			var lines := PackedStringArray()
+			for code in line.erp.balances["SFG-WH"]:
+				var quantity := float(line.erp.balances["SFG-WH"][code])
+				if quantity > 0.05:
+					lines.append("%s   %.1f kg" % [code, quantity])
+			lines.sort()
+			_readout.text = "Shared store for wafers, cream and gum between stages." \
+				+ ("\n%d cart%s waiting at a machine for space." % [line.sfg_waiting.size(), "" if line.sfg_waiting.size() == 1 else "s"] if full else "") \
+				+ ("\n" + "\n".join(lines) if not lines.is_empty() else "\nEmpty.")
 		&"RawWarehouse":
 			var room: Dictionary = line.erp.raw_warehouse()
 			var full: bool = room.free == 0 or not room.waiting.is_empty()

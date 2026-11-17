@@ -219,7 +219,7 @@ func jobs(line, run: Dictionary, order: Dictionary) -> Array:
 			if standard.model == "packaging":
 				if line.pallet_dock == null:
 					result.append(line._move(outbound, cart_type.Site.PALLET_DOCK, line.layout.port(&"Palletizer", &"cart_dock"), "Deliver boxed wafers"))
-			elif line.sfg_dock == null:
+			elif line.sfg_dock == null and line._sfg_fits(outbound):
 				result.append(line._move(outbound, cart_type.Site.SFG_DOCK, stock_point, "Deliver " + order.code))
 		elif output.quantity > EPS:
 			result.append(line._handling(kinds.CELL_OUTPUT, outbound, "Load " + order.code))

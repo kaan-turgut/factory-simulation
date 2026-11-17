@@ -26,9 +26,26 @@ const MILK := Color("#86533f")
 
 ## Moving parts of one oven, used by the floor's existing door and heater logic.
 class OvenModel:
+	## Tray levels per rack trolley; two trolleys stand in the chamber.
+	const LEVELS := 12
+	const RAW := Color("#f4dfa9")
+	const BAKED := Color("#d99a52")
+
 	var root: Node3D
 	var door: Node3D
 	var heater: Node3D
+	## One wafer sheet per tray, filled bottom-up as the batch is loaded.
+	var sheets: MultiMesh
+	var sheet_surface: StandardMaterial3D
+
+	## Shows `fill` (0..1) of the trays holding sheets: raw dough while loading, baked after.
+	func show_load(fill: float, baked: bool) -> void:
+		var count := ceili(clampf(fill, 0.0, 1.0) * sheets.instance_count - 0.001)
+		if sheets.visible_instance_count != count:
+			sheets.visible_instance_count = count
+		var tint := BAKED if baked else RAW
+		if sheet_surface.albedo_color != tint:
+			sheet_surface.albedo_color = tint
 
 
 ## Moving parts of one enrober. Motion follows the coater's recorded output, so it
@@ -100,6 +117,11 @@ var grating: StandardMaterial3D
 var panel_white: StandardMaterial3D
 var film: StandardMaterial3D
 var chrome: StandardMaterial3D
+## Heat-tinted chamber steel, with a faint glow standing in for the chamber lamps' light.
+var oven_lining: StandardMaterial3D
+## Sheathed heating elements, still dull red from the last bake.
+var oven_element: StandardMaterial3D
+var oven_lamp: StandardMaterial3D
 
 var _brushed_rough: ImageTexture
 var _brushed_normal: ImageTexture
@@ -130,7 +152,13 @@ func build_oven(station: Equipment, title: String, accent: Color) -> OvenModel:
 	box(root, Vector3(0, 0.025, 0), Vector3(4.86, 0.05, 3.86), pad)
 	box(root, Vector3(-0.42, 0.052, 1.88), Vector3(3.2, 0.004, 0.09), hazard)
 	box(root, Vector3(-0.35, 0.175, -0.125), Vector3(3.56, 0.25, 2.8), frame_dark)
-	box(root, Vector3(-0.35, 1.675, -0.125), Vector3(3.6, 2.75, 2.85), stainless)
+	# The chamber is a hollow shell (walls, roof, floor, back) so the door opens onto the oven's
+	# inside rather than a solid face. From outside it reads as the same insulated box.
+	box(root, Vector3(-2.015, 1.675, -0.125), Vector3(0.27, 2.75, 2.85), stainless)
+	box(root, Vector3(1.24, 1.675, -0.125), Vector3(0.42, 2.75, 2.85), stainless)
+	box(root, Vector3(-0.425, 2.955, -0.125), Vector3(2.91, 0.19, 2.85), stainless)
+	box(root, Vector3(-0.425, 0.33, -0.125), Vector3(2.91, 0.06, 2.85), stainless)
+	box(root, Vector3(-0.425, 1.61, -1.425), Vector3(2.91, 2.5, 0.25), stainless)
 	box(root, Vector3(-0.35, 3.15, -0.125), Vector3(3.68, 0.2, 2.93), stainless_dark)
 	for z: float in [-0.85, -0.1, 0.65]:
 		for x: float in [-2.156, 1.456]:
@@ -158,6 +186,14 @@ func build_oven(station: Equipment, title: String, accent: Color) -> OvenModel:
 	for y: float in [-0.9, 0.0, 0.9]:
 		cylinder(door, Vector3(0.0, y, 0.0), 0.045, 0.22, polished, Y, 12)
 	plate(door, Vector3(1.475, 0.95, 0.0625), "HOT SURFACE", Color("#1b1f22"), 0.0014)
+	# Inner face of the door, seen when it swings open: chamber lining, a silicone seal
+	# around it and the inside of the window.
+	box(door, Vector3(1.475, 0, -0.061), Vector3(2.8, 2.34, 0.012), oven_lining)
+	for y: float in [-1.16, 1.16]:
+		box(door, Vector3(1.475, y, -0.07), Vector3(2.8, 0.05, 0.02), rubber)
+	for x: float in [0.1, 2.85]:
+		box(door, Vector3(x, 0, -0.07), Vector3(0.05, 2.36, 0.02), rubber)
+	box(door, Vector3(1.475, 0.32, -0.069), Vector3(1.72, 0.82, 0.01), glass)
 
 	# Glowing chamber seen through the window while cooking, with rack shelves.
 	var heater := pivot(door, Vector3(1.475, 0.32, 0.075), "OvenGlow")
@@ -237,11 +273,116 @@ func build_oven(station: Equipment, title: String, accent: Color) -> OvenModel:
 		box(root, Vector3(x, 0.6, -1.6), Vector3(0.04, 0.08, 0.06), frame_dark)
 	pipe(root, Vector3(1.45, 2.85, -1.62), Vector3(-2.0, 2.85, -1.62), 0.03, frame_dark)
 
+	_oven_chamber(model, root)
+
 	var dynamic: Array[MeshInstance3D] = [station.beacon]
 	finish(root, dynamic)
 	finish(door)
 	finish(heater)
 	return model
+
+
+## The inside of a rack oven, behind the door: heat-tinted lining, a slotted air duct, a bank
+## of heating elements, the convection fan guard, steam nozzles, chamber lamps, the turntable
+## and two rack trolleys with twelve baking trays each. Chamber cavity: x -1.88..1.03,
+## y 0.36..2.86, z -1.30..1.30 in the oven's frame.
+func _oven_chamber(model: OvenModel, root: Node3D) -> void:
+	var chamber := pivot(root, Vector3.ZERO, "OvenChamber")
+	var lo := Vector3(-1.88, 0.36, -1.30)
+	var hi := Vector3(1.03, 2.86, 1.30)
+	var middle := (lo + hi) * 0.5
+	var span := hi - lo
+	# Lining on every inner face.
+	box(chamber, Vector3(lo.x + 0.006, middle.y, middle.z), Vector3(0.012, span.y, span.z), oven_lining)
+	box(chamber, Vector3(hi.x - 0.006, middle.y, middle.z), Vector3(0.012, span.y, span.z), oven_lining)
+	box(chamber, Vector3(middle.x, hi.y - 0.006, middle.z), Vector3(span.x, 0.012, span.z), oven_lining)
+	box(chamber, Vector3(middle.x, lo.y + 0.006, middle.z), Vector3(span.x, 0.012, span.z), oven_lining)
+	box(chamber, Vector3(middle.x, middle.y, lo.z + 0.006), Vector3(span.x, span.y, 0.012), oven_lining)
+	# Left wall: slotted hot-air duct with its frame.
+	box(chamber, Vector3(lo.x + 0.03, 1.6, -0.15), Vector3(0.04, 2.1, 1.7), oven_lining)
+	box(chamber, Vector3(lo.x + 0.052, 1.6, -0.15), Vector3(0.004, 1.95, 1.55), vent)
+	# Right wall: bank of vertical heating elements on stand-off brackets.
+	for index in 7:
+		var z := -1.0 + index * 0.3
+		pipe(chamber, Vector3(hi.x - 0.08, 0.55, z), Vector3(hi.x - 0.08, 2.6, z), 0.022, oven_element)
+	for y: float in [0.62, 1.6, 2.55]:
+		box(chamber, Vector3(hi.x - 0.04, y, -0.1), Vector3(0.06, 0.04, 1.95), stainless_dark)
+	# Back wall: convection fan behind a round guard, and a temperature probe.
+	cylinder(chamber, Vector3(middle.x, 1.75, lo.z + 0.03), 0.5, 0.04, stainless_dark, Z, 28)
+	cylinder(chamber, Vector3(middle.x, 1.75, lo.z + 0.055), 0.46, 0.01, vent, Z, 28)
+	cylinder(chamber, Vector3(middle.x, 1.75, lo.z + 0.07), 0.07, 0.03, polished, Z, 14)
+	for angle: float in [0.0, PI / 3.0, PI * 2.0 / 3.0]:
+		var spoke := box(chamber, Vector3(middle.x, 1.75, lo.z + 0.065), Vector3(0.9, 0.025, 0.012), stainless_dark)
+		spoke.rotation.z = angle
+	pipe(chamber, Vector3(0.75, 2.4, lo.z + 0.02), Vector3(0.75, 2.4, lo.z + 0.24), 0.012, polished)
+	# Steam line with nozzles along the top of the left wall.
+	pipe(chamber, Vector3(lo.x + 0.09, 2.72, -1.2), Vector3(lo.x + 0.09, 2.72, 1.1), 0.025, polished)
+	for index in 6:
+		cylinder(chamber, Vector3(lo.x + 0.13, 2.72, -1.0 + index * 0.4), 0.014, 0.06, stainless_dark, X, 8)
+	# Ceiling: rack lift hook on its drive shaft, and two caged lamps at the front corners.
+	cylinder(chamber, Vector3(middle.x, 2.72, 0.0), 0.06, 0.28, polished, Y, 12)
+	box(chamber, Vector3(middle.x, 2.58, 0.0), Vector3(2.5, 0.06, 0.08), stainless_dark)
+	for x: float in [lo.x + 0.28, hi.x - 0.28]:
+		box(chamber, Vector3(x, hi.y - 0.04, 1.05), Vector3(0.36, 0.05, 0.14), stainless_dark)
+		box(chamber, Vector3(x, hi.y - 0.07, 1.05), Vector3(0.3, 0.02, 0.1), oven_lamp)
+	# Floor: turntable with a seam ring, and a drain grate at the back.
+	cylinder(chamber, Vector3(middle.x, lo.y + 0.025, 0.0), 1.28, 0.03, stainless_dark, Y, 36)
+	cylinder(chamber, Vector3(middle.x, lo.y + 0.042, 0.0), 1.12, 0.006, seam, Y, 36)
+	cylinder(chamber, Vector3(middle.x, lo.y + 0.046, 0.0), 1.1, 0.006, stainless_dark, Y, 36)
+	box(chamber, Vector3(middle.x, lo.y + 0.014, lo.z + 0.12), Vector3(1.2, 0.006, 0.12), grating)
+
+	# Two rack trolleys on the turntable, each with twelve tray levels.
+	var bottom := lo.y + 0.25
+	var step := 0.17
+	var transforms: Array[Transform3D] = []
+	for trolley in 2:
+		var x := middle.x + (trolley - 0.5) * 1.32
+		var top := bottom + (OvenModel.LEVELS - 1) * step + 0.14
+		for corner_x: float in [-0.56, 0.56]:
+			for corner_z: float in [-0.78, 0.78]:
+				box(chamber, Vector3(x + corner_x, (bottom - 0.12 + top) * 0.5, corner_z),
+					Vector3(0.035, top - bottom + 0.12, 0.035), polished)
+				caster(chamber, Vector3(x + corner_x, lo.y + 0.11, corner_z), 0.05)
+		for y: float in [bottom - 0.12, top]:
+			for corner_z: float in [-0.78, 0.78]:
+				box(chamber, Vector3(x, y, corner_z), Vector3(1.12, 0.03, 0.03), polished)
+			for corner_x: float in [-0.56, 0.56]:
+				box(chamber, Vector3(x + corner_x, y, 0.0), Vector3(0.03, 0.03, 1.56), polished)
+		box(chamber, Vector3(x, top + 0.09, 0.0), Vector3(0.06, 0.16, 0.06), stainless_dark)
+		for level in OvenModel.LEVELS:
+			var y := bottom + level * step
+			for side: float in [-0.53, 0.53]:
+				box(chamber, Vector3(x + side, y - 0.012, 0.0), Vector3(0.025, 0.012, 1.56), stainless_dark)
+			box(chamber, Vector3(x, y, 0.0), Vector3(1.04, 0.01, 1.5), stainless_dark)
+			transforms.append(Transform3D(Basis.IDENTITY, Vector3(x, y + 0.017, 0.0)))
+	# Bottom-up, both trolleys in turn, so a half-loaded oven fills its lower trays.
+	transforms.sort_custom(func(a: Transform3D, b: Transform3D) -> bool:
+		return a.origin.y < b.origin.y or (is_equal_approx(a.origin.y, b.origin.y) and a.origin.x < b.origin.x))
+	var sheet := BoxMesh.new()
+	sheet.size = Vector3(0.96, 0.024, 1.4)
+	model.sheet_surface = make_surface(OvenModel.RAW, 0.75, 0.0)
+	sheet.material = model.sheet_surface
+	model.sheets = MultiMesh.new()
+	model.sheets.transform_format = MultiMesh.TRANSFORM_3D
+	model.sheets.mesh = sheet
+	model.sheets.instance_count = transforms.size()
+	for index in transforms.size():
+		model.sheets.set_instance_transform(index, transforms[index])
+	model.sheets.visible_instance_count = 0
+	var load_view := MultiMeshInstance3D.new()
+	load_view.name = "OvenLoad"
+	load_view.multimesh = model.sheets
+	load_view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	load_view.visibility_range_end = DETAIL_RANGE
+	root.add_child(load_view)
+
+	# Merge the interior per material. It sits in the shell's shadow anyway, so it casts none.
+	_draw.batch_static(chamber)
+	for child in chamber.get_children():
+		var piece := child as GeometryInstance3D
+		if piece != null:
+			piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			piece.visibility_range_end = DETAIL_RANGE
 
 
 # --- Enrobers --------------------------------------------------------------------
@@ -676,7 +817,20 @@ func _build_materials() -> void:
 	film = make_surface(Color("#e9eef0"), 0.22, 0.25)
 	grating = make_surface(Color.WHITE, 0.55, 0.6)
 	_detail(grating, _grating_albedo, null, null, 0.0, 3.0)
-	_flat.append_array([seam, glass, screen, gauge, hazard, vent, lens, glow])
+	oven_lining = make_surface(Color("#8a8178"), 0.42, 0.55)
+	_detail(oven_lining, null, _brushed_rough, _brushed_normal, 0.08, 0.8)
+	oven_lining.emission_enabled = true
+	oven_lining.emission = Color("#ffd9a8")
+	oven_lining.emission_energy_multiplier = 0.12
+	oven_element = make_surface(Color("#5a2a1c"), 0.6, 0.4)
+	oven_element.emission_enabled = true
+	oven_element.emission = Color("#ff5a1f")
+	oven_element.emission_energy_multiplier = 0.45
+	oven_lamp = make_surface(Color("#fff4dc"), 0.3, 0.0)
+	oven_lamp.emission_enabled = true
+	oven_lamp.emission = Color("#ffe8c0")
+	oven_lamp.emission_energy_multiplier = 1.6
+	_flat.append_array([seam, glass, screen, gauge, hazard, vent, lens, glow, oven_lamp])
 
 
 func make_surface(color: Color, roughness: float, metallic: float) -> StandardMaterial3D:

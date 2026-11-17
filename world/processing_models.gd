@@ -7,11 +7,12 @@ extends RefCounted
 ## only and stops whenever the work center is not running.
 
 const Industrial = preload("res://world/industrial_models.gd")
+const Stock = preload("res://world/stock_models.gd")
 
 const X := Industrial.X
 const Y := Industrial.Y
 const Z := Industrial.Z
-const WAFER := Color("#ca9250")
+const WAFER := Color("#d3a76c")
 const FILLING := Color("#eee1bd")
 const CREAM := Color("#f1e6c8")
 const BED_Y := 0.97
@@ -477,7 +478,6 @@ func _reel(at: Vector3, radius: float, width: float, surface: Material) -> Node3
 
 func _load_train(count: int, size: Vector3, finish: StringName) -> void:
 	var k := _kit
-	var wafer := k.make_surface(WAFER, 0.8, 0.0)
 	var cream := k.make_surface(FILLING, 0.55, 0.0)
 	var groove := k.make_surface(WAFER.darkened(0.35), 0.85, 0.0)
 	for index in count:
@@ -492,7 +492,7 @@ func _load_train(count: int, size: Vector3, finish: StringName) -> void:
 			k.finish(item)
 			item.hide()
 			continue
-		k.box(item, Vector3.UP * size.y * 0.5, size, wafer)
+		_wafer_sheet(item, 0.0, size)
 		for x: float in [-0.3, 0.0, 0.3]:
 			k.box(item, Vector3(x * size.x, size.y + 0.002, 0), Vector3(0.012, 0.004, size.z * 0.96), groove)
 		if finish == &"cut":
@@ -504,10 +504,22 @@ func _load_train(count: int, size: Vector3, finish: StringName) -> void:
 			k.box(detail, Vector3(0.09, 0.0921, 0.276), Vector3(0.2, 0.1, 0.004), k.gauge)
 		else:
 			k.box(detail, Vector3(0, size.y + 0.016, 0), Vector3(size.x, 0.032, size.z), cream)
-			k.box(detail, Vector3(0, size.y + 0.048, 0), Vector3(size.x, 0.033, size.z), wafer)
+			_wafer_sheet(detail, size.y + 0.032, Vector3(size.x, 0.033, size.z))
 		k.finish(detail)
 		k.finish(item)
 		item.hide()
+
+
+## A baked sheet with ridged pockets (Stock.wafer_mesh); not merged by finish().
+func _wafer_sheet(parent: Node3D, base_y: float, size: Vector3) -> MeshInstance3D:
+	var sheet := MeshInstance3D.new()
+	sheet.mesh = Stock.wafer_mesh(size)
+	sheet.position.y = base_y
+	var surfaces := Stock.wafer_surfaces(WAFER)
+	sheet.set_surface_override_material(0, surfaces[0])
+	sheet.set_surface_override_material(1, surfaces[1])
+	parent.add_child(sheet)
+	return sheet
 
 
 func _gum_load(item: Node3D, detail: Node3D, size: Vector3, finish: StringName) -> void:

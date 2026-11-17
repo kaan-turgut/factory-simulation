@@ -46,6 +46,10 @@ The finished-good carton prints (`assets/cartons/*.png`) were drawn by `tools/ca
 
 To rebuild the atlases after changing a design or a product's `package_color`: `python3 tools/cartons/build_cartons.py` (needs Pillow). New products need an entry in its `PRODUCTS` table, or the script stops.
 
+## Company logo
+
+The Chicoletti Van Miller logo (`assets/brand/*.png`) is original artwork drawn by `tools/brand/build_logo.py` with Pillow: an oval badge with a twist-wrapped sweet and a ribbon, and a wordmark in Fredoka and Oswald (the OFL fonts in `tools/cartons/fonts/`, see above). Rebuild with `python3 tools/brand/build_logo.py`.
+
 ## Safety props and water cooler: Poly Pizza (CC-BY 3.0 and CC0 1.0)
 
 Downloaded on 2026-11-14 from https://poly.pizza. The CC-BY 3.0 models (https://creativecommons.org/licenses/by/3.0/) need this credit; the CC0 ones are credited as thanks.

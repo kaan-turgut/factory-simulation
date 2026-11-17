@@ -526,14 +526,14 @@
       "id": "SFGWarehouse",
       "kind": "storage",
       "cell": [
-        40,
-        11
+        37,
+        4
       ],
       "size": [
-        7,
-        3
+        13,
+        10
       ],
-      "height": 2.0,
+      "height": 3.4,
       "elevation": 0,
       "turns": 2,
       "clearance": [
@@ -547,7 +547,7 @@
         "stock_dock": [
           0,
           0,
-          -2.15
+          -5.65
         ]
       }
     },

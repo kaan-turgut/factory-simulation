@@ -110,7 +110,9 @@ func refresh(line: Line) -> void:
 				continue
 			_cart_coating[id] = material
 			var spec: Dictionary = line.erp.catalog.materials.get(material, {})
-			var tint := _draw.material(Color(spec.get("coating_color", "#d8bd83")))
+			# Coated loads and coloured products show plain; bare sheets keep their bake texture.
+			var coating: String = spec.get("coating_color", "#d8bd83" if cart.coated else "")
+			var tint: Material = null if coating.is_empty() else _draw.material(Color(coating))
 			for wafer in views[id].inventory_slots:
 				(wafer.get_child(0) as MeshInstance3D).material_override = tint
 	_load.refresh(line.lift_load)
@@ -480,7 +482,7 @@ func _build_cart(id: StringName, raw: bool, coated: bool = false) -> void:
 		k.box(tray, Vector3(0, y - 0.03, -0.575), Vector3(0.6, 0.05, 0.008), band)
 		for x: float in [-0.236, 0.236]:
 			var color := Stock.CHOCOLATE if coated else (Stock.RAW if raw else Stock.COOKED)
-			var wafers := _stock.wafer(tray, Vector3(x, y + 0.013, 0), color, Vector3(0.42, 0.22, 1.02))
+			var wafers := _stock.wafer(tray, Vector3(x, y + 0.013, 0), color, Vector3(0.42, 0.22, 1.02), coated)
 			view.inventory_slots.append(wafers)
 	for x: float in [-0.4, 0.4]:
 		k.pipe(tray, Vector3(x, 1.05, -0.57), Vector3(x, 1.05, -0.7), 0.016, k.polished)

@@ -155,7 +155,7 @@ func _build_overview() -> void:
 	badge.add_theme_stylebox_override("panel", Style.box(Color("#20423f"), Color("#3f7469"), 8, 8))
 	heading.add_child(badge)
 	badge.add_child(_label("02", 19, Style.ACCENT, true))
-	heading.add_child(_floating(_label("Chocolate Works", 28, Style.TEXT, true)))
+	heading.add_child(_floating(_label("Chicoletti Van Miller", 28, Style.TEXT, true)))
 	heading.add_child(_floating(_label("  /  WAFER FACTORY", 13, Style.MUTED, true)))
 	_instance_label = _floating(_label("", 13, Style.ACCENT, true))
 	heading.add_child(_instance_label)

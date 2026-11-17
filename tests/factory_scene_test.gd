@@ -107,6 +107,22 @@ func _run() -> void:
 	var tick := line.elapsed_ticks
 	_factory._process(1.0)
 	_check(not line.playing and line.elapsed_ticks == tick, "Pause freezes the live line")
+	var daylight = _factory.floor_view.daylight
+	var hall = _factory.floor_view._hall
+	_check(daylight != null and is_equal_approx(daylight.hour_at(0.0), 6.0)
+		and is_equal_approx(daylight.hour_at(18.0 * 3600.0), 0.0), "Simulation time 0 is 06:00")
+	var sun_pose: Vector3 = hall.sun.rotation
+	var morning_lamps: float = hall.lamp_light.light_energy
+	_factory._process(1.0)
+	_check(hall.sun.rotation == sun_pose and hall.sun.light_energy > 0.3 and hall.sun.shadow_enabled,
+		"Daylight holds while paused in the morning")
+	daylight.update(line.elapsed_seconds() + 18.0 * 3600.0)
+	_check(hall.lamp_light.visible and hall.lamp_light.light_energy > morning_lamps + 0.3
+		and hall.sun.light_energy < 0.2 and not hall.sun.shadow_enabled
+		and hall.atmosphere.ambient_light_energy < 0.2, "Midnight dims the sun and lights the hall lamps")
+	daylight.update(line.elapsed_seconds())
+	_check(hall.sun.rotation.distance_to(sun_pose) < 0.01 and absf(hall.lamp_light.light_energy - morning_lamps) < 0.01,
+		"Daylight follows the clock back")
 	_click_label("07  WAREHOUSE")
 	await process_frame
 	_check(inspector.find_child("warehouse_capacity", true, false) == null,

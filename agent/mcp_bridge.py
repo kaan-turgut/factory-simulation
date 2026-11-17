@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""MCP stdio bridge to the headless Chocolate Works agent server.
+"""MCP stdio bridge to the headless Chicoletti Van Miller agent server.
 
 Starts `godot --headless --script res://agent/server.gd` on a free local port, or connects with
 --connect PORT to a server that is already running: a headless server, or the visible game started
@@ -138,8 +138,8 @@ def serve(factory):
             if method == "initialize":
                 requested = message.get("params", {}).get("protocolVersion", PROTOCOL)
                 result = {"protocolVersion": requested, "capabilities": {"tools": {}},
-                          "serverInfo": {"name": "chocolate-works", "version": "0.1.0"},
-                          "instructions": "Plan and run the Chocolate Works factory simulation. Time only moves when you call "
+                          "serverInfo": {"name": "chicoletti-van-miller", "version": "0.1.0"},
+                          "instructions": "Plan and run the Chicoletti Van Miller factory simulation. Time only moves when you call "
                                           "factory_advance or factory_run_until. Use factory_snapshot/factory_restore for what-if tests "
                                           "and factory_log_decision to record findings and recommendations. factory_status shows "
                                           "mode: in live mode a person is watching the game, time commands take real time "

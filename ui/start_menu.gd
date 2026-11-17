@@ -14,6 +14,7 @@ var _list: VBoxContainer
 
 func _ready() -> void:
 	get_tree().auto_accept_quit = true
+	Instances.adopt_previous_user_data()
 	var args := OS.get_cmdline_user_args()
 	# Agent and test launches go straight to an unsaved simulation instance.
 	if "--agent-port" in args or "--new-instance" in args or "--fresh-shift" in args:
@@ -44,12 +45,18 @@ func _build() -> void:
 	var heading := HBoxContainer.new()
 	heading.add_theme_constant_override("separation", 12)
 	stack.add_child(heading)
-	var badge := PanelContainer.new()
-	badge.add_theme_stylebox_override("panel", Style.box(Color("#20423f"), Color("#3f7469"), 8, 8))
-	badge.add_child(_label("02", 19, Style.ACCENT, true))
-	heading.add_child(badge)
-	heading.add_child(_label("Chocolate Works", 30, Style.TEXT, true))
-	heading.add_child(_label("  /  WAFER FACTORY", 13, Style.DIM, true))
+	heading.alignment = BoxContainer.ALIGNMENT_BEGIN
+	var logo := TextureRect.new()
+	logo.name = "CompanyLogo"
+	logo.texture = load("res://assets/brand/logo_reverse.png")
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	logo.custom_minimum_size = Vector2(290, 74)
+	logo.tooltip_text = "Chicoletti Van Miller"
+	heading.add_child(logo)
+	var plant := _label("WAFER FACTORY 02", 13, Style.DIM, true)
+	plant.size_flags_vertical = Control.SIZE_SHRINK_END
+	heading.add_child(plant)
 	stack.add_child(_label("Start a new simulation instance or continue one you saved earlier.", 15, Style.MUTED))
 	stack.add_child(HSeparator.new())
 

@@ -260,6 +260,7 @@ func _cmd_status(_args: Dictionary) -> Dictionary:
 		"process_time_buffer": float(line.erp.catalog.scheduling.get("process_time_buffer", 0.0)),
 		"supply_risk": line.erp.supply_risk.duplicate(),
 		"raw_warehouse": _raw_warehouse(),
+		"sfg_warehouse": _sfg_warehouse(),
 		"active_work_centers": running, "orders_with_delay_or_warning": delayed,
 		"demands": _demand_summary(), "finished_boxes": _finished_boxes()}
 
@@ -376,6 +377,12 @@ func _cmd_stock(args: Dictionary) -> Dictionary:
 		rows.append(row)
 	return {"stock": rows, "raw_warehouse": _raw_warehouse(),
 		"note": "Raw and semi-finished stock is from the ERP ledger; finished goods from stored pallets. Racked materials use whole RM-WH pallet positions (pallets column); deliveries that do not fit wait at the dock."}
+
+
+func _sfg_warehouse() -> Dictionary:
+	var capacity: float = line.erp.catalog.sfg_capacity()
+	return {"capacity_kg": _t(capacity) if is_finite(capacity) else null, "used_kg": _t(line.erp.sfg_used()),
+		"carts_waiting_for_space": line.sfg_waiting.size()}
 
 
 func _raw_warehouse() -> Dictionary:

@@ -498,6 +498,8 @@ func _dashboard() -> void:
 		["Open orders / purchases", "%d orders / %d purchase orders" % [open_orders, pending_po]],
 		["Material shortages", ", ".join(PackedStringArray(shortages.keys())) if not shortages.is_empty() else "—"],
 		["Raw material warehouse", _raw_summary()],
+		["Semi-finished stock", "%s / %s kg%s" % [_qty(b.sfg_used()), _qty(b.catalog.sfg_capacity()),
+			" · %d cart%s waiting for space" % [line.sfg_waiting.size(), "" if line.sfg_waiting.size() == 1 else "s"] if not line.sfg_waiting.is_empty() else ""]],
 		["Finished warehouse", "%d / %d pallets · %s kg" % [line.warehouse_count(), line.warehouse.size(), _qty(line.warehouse_mass())]],
 		["Setup remaining", "%s s coating / %s s packing" % [_qty(b.coat_remaining), _qty(b.pack_remaining)]],
 		["Shortage idle time", "%s sim min (sampled)" % _qty(b.delay_seconds / 60.0)],

@@ -1,5 +1,5 @@
 extends RefCounted
-## Chocolate Works floor plan. Equipment anchors, loading points and routes share this model.
+## Chicoletti Van Miller floor plan. Equipment anchors, loading points and routes share this model.
 
 const Master = preload("res://erp/master_files.gd")
 const Grid = preload("res://layout/factory_grid.gd")
@@ -112,6 +112,9 @@ func _load(dimensions: Vector2i, directory: String, snapshot: Dictionary, legacy
 							break
 			grid = Grid.new(grid.size.max(Vector2i(defaults.data.size[0], defaults.data.size[1])), ORIGIN)
 			width = grid.size.x
+	var sfg_upgrade := {}
+	if not snapshot.is_empty() and not legacy:
+		sfg_upgrade = _sfg_area_upgrade(definitions, directory)
 	for row in definitions:
 		if not row is Dictionary or not row.get("id") is String or row.id.is_empty() or objects.has(StringName(row.id)):
 			return "factory_layout.json: missing or duplicate equipment ID."
@@ -138,6 +141,16 @@ func _load(dimensions: Vector2i, directory: String, snapshot: Dictionary, legacy
 		_define(Placement.new(StringName(row.id), StringName(row.kind), cell,
 			size, row.height, row.elevation, int(row.turns),
 			Vector4i(int(row.clearance[0]), int(row.clearance[1]), int(row.clearance[2]), int(row.clearance[3])), ports, movable))
+	if not sfg_upgrade.is_empty() and _sfg_area_blocked():
+		# Something the player placed sits where the larger area would go: keep the old rack.
+		var row: Dictionary = sfg_upgrade
+		var ports: Dictionary[StringName, Vector3] = {}
+		for key in row.ports:
+			ports[StringName(key)] = Vector3(row.ports[key][0], row.ports[key][1], row.ports[key][2])
+		objects.erase(&"SFGWarehouse")
+		_define(Placement.new(&"SFGWarehouse", StringName(row.kind), Vector2i(int(row.cell[0]), int(row.cell[1])),
+			Vector2i(int(row.size[0]), int(row.size[1])), row.height, row.elevation, int(row.turns),
+			Vector4i(int(row.clearance[0]), int(row.clearance[1]), int(row.clearance[2]), int(row.clearance[3])), ports, row.movable))
 	var required := {&"Platform":[&"pick_0", &"pick_1"], &"Stairs":[], &"Hopper":[&"drop_0", &"drop_1", &"outlet"],
 		&"Extruder":[&"feed", &"raw_dock"], &"Oven":[&"raw_dock", &"cooked_dock"], &"Oven02":[&"raw_dock", &"cooked_dock"],
 		&"Coater":[&"cooked_dock", &"coated_dock", &"supply"], &"Coater02":[&"cooked_dock", &"coated_dock", &"supply"],
@@ -357,6 +370,43 @@ func supply_route(from: Vector3, target: Vector3) -> Array[Vector3]:
 		result.append_array(leave)
 		return result
 	return _floor_route(from, target, supply_lane, 0.75)
+
+
+## Saves from before the shared SFG area carry the original 7 x 3 m rack at its fixed spot. Swap in
+## the current default area (same dock) and return the old row, so the caller can restore it if
+## the larger area would collide with something the player placed. Empty when nothing changes.
+func _sfg_area_upgrade(definitions: Array, directory: String) -> Dictionary:
+	var defaults := Master.read("factory_layout", directory)
+	if not defaults.error.is_empty():
+		return {}
+	var fresh: Dictionary = {}
+	for row in defaults.data.objects:
+		if row.get("id") == "SFGWarehouse":
+			fresh = row
+	for index in definitions.size():
+		var row: Variant = definitions[index]
+		if not row is Dictionary or row.get("id") != "SFGWarehouse" or fresh.is_empty():
+			continue
+		var old_rack: bool = row.get("size") is Array and int(row.size[0]) == 7 and int(row.size[1]) == 3 \
+			and row.get("cell") is Array and int(row.cell[0]) == 40 and int(row.cell[1]) == 11
+		if not old_rack or fresh.size == row.size:
+			return {}
+		definitions[index] = fresh.duplicate(true)
+		return row.duplicate(true)
+	return {}
+
+
+func _sfg_area_blocked() -> bool:
+	var area: Rect2i = objects[&"SFGWarehouse"].footprint()
+	for item: Placement in objects.values():
+		if item.id == &"SFGWarehouse" or not is_zero_approx(item.elevation):
+			continue
+		if area.intersects(item.required_area()):
+			return true
+	for row in _lane_extras.get("reserved", []):
+		if area.intersects(Rect2i(int(row[0]), int(row[1]), int(row[2]), int(row[3]))):
+			return true
+	return false
 
 
 func _define(item: Placement) -> void:

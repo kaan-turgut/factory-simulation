@@ -1,6 +1,6 @@
 {
 	"mcpServers": {
-		"chocolate-works": {
+		"chicoletti-van-miller": {
 			"command": "python3",
 			"args": ["agent/mcp_bridge.py"]
 		}

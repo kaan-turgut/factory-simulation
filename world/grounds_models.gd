@@ -12,6 +12,13 @@ extends RefCounted
 const Industrial = preload("res://world/industrial_models.gd")
 const Hall = preload("res://world/hall_models.gd")
 const Layout = preload("res://layout/factory_layout.gd")
+const LOGO_SIGN := "res://assets/brand/logo_sign.png"
+const BILLBOARD := "res://assets/brand/billboard.png"
+## Billboard poster size (m), height of its lower edge, and night glow of poster and lamps.
+const BILLBOARD_SIZE := Vector2(12.0, 4.8)
+const BILLBOARD_BASE := 9.0
+const BILLBOARD_NIGHT := 0.28
+const BILLBOARD_LAMP_ENERGY := 3.0
 
 const SITE_MODELS := "res://assets/site/%s.glb"
 const CARS := ["car_sedan", "car_hatchback", "car_suv", "car_sports", "car_sedan", "car_hatchback", "car_suv", "pickup", "van"]
@@ -37,6 +44,7 @@ var _kit: Industrial
 var _layout: Layout
 var _root: Node3D
 var _zone: Node3D
+var _logo_material: StandardMaterial3D
 var _parts: Dictionary[String, Array] = {}
 var _tints: Dictionary[String, Material] = {}
 var _random := RandomNumberGenerator.new()
@@ -57,6 +65,20 @@ var _white: StandardMaterial3D
 var _dark: StandardMaterial3D
 var _window: StandardMaterial3D
 var _wood: StandardMaterial3D
+# Night lighting (driven by world/day_night.gd through set_night).
+var _street_lamp: StandardMaterial3D
+var _street_glow: StandardMaterial3D
+var _street_pools: Node3D
+var _lamp_spots: Array[Vector3] = []
+var _billboard_face: StandardMaterial3D
+var _billboard_lamp: StandardMaterial3D
+
+const WINDOW_DAY := Color("#c8dce6")
+const WINDOW_NIGHT := Color("#ffd9a6")
+const WINDOW_ENERGY := Vector2(0.25, 1.5)
+const STREET_LAMP_ENERGY := 3.2
+const STREET_POOL_ALPHA := 0.4
+const STREET_POOL_SIZE := 12.0
 
 # Hall edges in floor coordinates: west, east, front (+Z, towards the default camera) and rear.
 var _west: float
@@ -98,6 +120,7 @@ func build(parent: Node3D, layout: Layout, kit: Industrial, hall: Hall) -> Node3
 
 	_begin("GroundsGate")
 	_gate(_east + 23.5)
+	_billboard(Vector3(_east + 39.0, GRASS_Y, _site.end.y - 8.0), -0.35)
 	_finish()
 
 	_begin("GroundsEast")
@@ -117,7 +140,26 @@ func build(parent: Node3D, layout: Layout, kit: Industrial, hall: Hall) -> Node3
 	_begin("GroundsFence")
 	_perimeter()
 	_finish()
+	_street_light_pools()
+	# Layer 2 keeps the hall's night lamp light (Hall.lamp_light) off the grounds.
+	for node in _root.find_children("*", "GeometryInstance3D", true, false):
+		(node as GeometryInstance3D).layers = Hall.GROUNDS_LAYER
 	return _root
+
+
+## 0 in daylight … 1 at night: street lights and their pools, lit gatehouse windows.
+func set_night(night: float) -> void:
+	_window.emission = WINDOW_DAY.lerp(WINDOW_NIGHT, night)
+	_window.emission_energy_multiplier = lerpf(WINDOW_ENERGY.x, WINDOW_ENERGY.y, night)
+	if _street_lamp != null:
+		_street_lamp.emission_energy_multiplier = STREET_LAMP_ENERGY * night
+	if _street_pools != null:
+		_street_glow.albedo_color.a = STREET_POOL_ALPHA * night
+		_street_pools.visible = night > 0.01
+	if _billboard_face != null:
+		# The poster's floodlights: emissive lamps and a self-lit poster, no real lights.
+		_billboard_face.emission_energy_multiplier = BILLBOARD_NIGHT * night
+		_billboard_lamp.emission_energy_multiplier = BILLBOARD_LAMP_ENERGY * night
 
 
 ## Floor-plane rectangle the camera may pan over, so the grounds can be visited.
@@ -158,6 +200,41 @@ func _materials() -> void:
 	_window.emission = Color("#c8dce6")
 	_window.emission_energy_multiplier = 0.25
 	_wood = _kit.make_surface(Color("#8a6143"), 0.8, 0.0)
+
+
+func _street_light_pools() -> void:
+	# Warm light on the road under each street light, one additive mesh like the hall pools.
+	_street_glow = StandardMaterial3D.new()
+	_street_glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_street_glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_street_glow.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_street_glow.albedo_color = Color(1.0, 0.78, 0.5, 0.0)
+	_street_glow.albedo_texture = _falloff()
+	_street_pools = Node3D.new()
+	_street_pools.name = "StreetLightPools"
+	_street_pools.visible = false
+	_root.add_child(_street_pools)
+	for spot in _lamp_spots:
+		var quad := PlaneMesh.new()
+		quad.size = Vector2(STREET_POOL_SIZE, STREET_POOL_SIZE)
+		var piece := MeshInstance3D.new()
+		piece.mesh = quad
+		piece.material_override = _street_glow
+		piece.position = spot
+		_street_pools.add_child(piece)
+	_kit.batch(_street_pools)
+	for child in _street_pools.get_children():
+		(child as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func _falloff() -> ImageTexture:
+	var image := Image.create_empty(64, 64, false, Image.FORMAT_RGBA8)
+	for y in 64:
+		for x in 64:
+			var distance := Vector2(x - 31.5, y - 31.5).length() / 31.5
+			image.set_pixel(x, y, Color(1, 1, 1, pow(clampf(1.0 - distance, 0.0, 1.0), 1.25)))
+	image.generate_mipmaps()
+	return ImageTexture.create_from_image(image)
 
 
 func _textured(texture: Texture2D, roughness: float, scale: float) -> StandardMaterial3D:
@@ -264,6 +341,9 @@ func _model(name: String, at: Vector3, yaw: float = 0.0, scale: float = 1.0, tin
 		piece.material_override = surface
 		piece.transform = Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * scale), at)
 		_zone.add_child(piece)
+		if surface != null and surface == _street_lamp:
+			var head := piece.transform * (part[0] as Mesh).get_aabb().get_center()
+			_lamp_spots.append(Vector3(head.x, ROAD_Y + 0.03, head.z))
 
 
 func _model_parts(name: String) -> Array:
@@ -303,7 +383,13 @@ func _prepare(surface: Material) -> Material:
 		else:
 			base.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
 	var title := base.resource_name.to_lower()
-	if title.contains("window") or title.contains("glass"):
+	if title == "street_light_light":
+		# Lamp head: glows at night (set_night), plain white by day.
+		base.emission_enabled = true
+		base.emission = Color("#ffd8a0")
+		base.emission_energy_multiplier = 0.0
+		_street_lamp = base
+	elif title.contains("window") or title.contains("glass"):
 		base.roughness = 0.08
 		base.metallic = 0.35
 		base.albedo_color = Color("#1a242c")
@@ -605,7 +691,7 @@ func _gate(center_x: float) -> void:
 	for x: float in [center_x - 4.6, center_x + 4.6]:
 		_piece(Vector3(x, 5.22, canopy_z), Vector3(1.4, 0.04, 0.7), _kit.lens)
 	var title := Label3D.new()
-	title.text = "CHOCOLATE WORKS"
+	title.text = "CHICOLETTI VAN MILLER"
 	title.font_size = 64
 	title.pixel_size = 0.009
 	title.outline_size = 0
@@ -709,6 +795,123 @@ func _gatehouse(base: Vector3) -> void:
 	back.position = base + Vector3(0, 2.95, -size.z * 0.5 - 0.66)
 	back.rotation.y = PI
 	_zone.add_child(back)
+	# Company logo plates on the band above the windows, facing the road and the site.
+	for side: float in [1.0, -1.0]:
+		_logo_plate(base + Vector3(0, 2.62, side * (size.z * 0.5 + 0.075)), 0.0 if side > 0.0 else PI, 2.36)
+
+
+## Roadside billboard with the company poster (assets/brand/billboard.png, from
+## tools/brand/build_billboard.py) on a single round column: a deep framed face with a
+## trussed back, a service catwalk with railing underneath and five floodlights on arms
+## over the top edge. `at` is the column foot; the face looks along +Z turned by `yaw`.
+func _billboard(at: Vector3, yaw: float) -> void:
+	var texture := load(BILLBOARD) as Texture2D
+	if texture == null:
+		return
+	var prop := _prop(at, yaw)
+	var k := _kit
+	var half := BILLBOARD_SIZE * 0.5
+	var mid := BILLBOARD_BASE + half.y
+	var steel := k.paint(Color("#4a3328"))
+	var column := k.paint(Color("#9aa1a6"))
+	# Column on a concrete footing, with a head plate under the truss.
+	k.box(prop, Vector3(0, 0.15, -0.6), Vector3(2.2, 0.3, 2.2), k.concrete(Color("#8d8a83")))
+	k.cylinder(prop, Vector3(0, BILLBOARD_BASE * 0.5 - 0.3, -0.6), 0.48, BILLBOARD_BASE - 0.3, column, Industrial.Y, 20)
+	k.box(prop, Vector3(0, BILLBOARD_BASE - 0.75, -0.6), Vector3(2.4, 0.2, 1.4), steel)
+	# Face: poster quad inside a framed box 0.8 m deep.
+	if _billboard_face == null:
+		_billboard_face = StandardMaterial3D.new()
+		_billboard_face.albedo_texture = texture
+		_billboard_face.roughness = 0.7
+		_billboard_face.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		_billboard_face.emission_enabled = true
+		_billboard_face.emission_texture = texture
+		_billboard_face.emission = Color.WHITE
+		_billboard_face.emission_energy_multiplier = 0.0
+		_billboard_lamp = k.make_surface(Color("#f2efe4"), 0.2, 0.0)
+		_billboard_lamp.emission_enabled = true
+		_billboard_lamp.emission = Color("#fff2d6")
+		_billboard_lamp.emission_energy_multiplier = 0.0
+	var poster := QuadMesh.new()
+	poster.size = BILLBOARD_SIZE
+	var face := MeshInstance3D.new()
+	face.mesh = poster
+	face.material_override = _billboard_face
+	face.position = Vector3(0, mid, 0.01)
+	prop.add_child(face)
+	k.box(prop, Vector3(0, mid, -0.4), Vector3(BILLBOARD_SIZE.x, BILLBOARD_SIZE.y, 0.8), k.stainless_dark)
+	for y: float in [-1.0, 1.0]:
+		k.box(prop, Vector3(0, mid + y * (half.y + 0.12), -0.36), Vector3(BILLBOARD_SIZE.x + 0.48, 0.24, 0.9), steel)
+	for x: float in [-1.0, 1.0]:
+		k.box(prop, Vector3(x * (half.x + 0.12), mid, -0.36), Vector3(0.24, BILLBOARD_SIZE.y, 0.9), steel)
+	# Back truss: verticals and diagonals behind the face.
+	var columns := 8
+	for index in columns + 1:
+		var x := -half.x + index * BILLBOARD_SIZE.x / columns
+		k.box(prop, Vector3(x, mid, -1.0), Vector3(0.1, BILLBOARD_SIZE.y, 0.1), steel)
+		if index < columns:
+			var x2 := x + BILLBOARD_SIZE.x / columns
+			var flip := 1.0 if index % 2 == 0 else -1.0
+			k.pipe(prop, Vector3(x, mid - flip * half.y, -1.0), Vector3(x2, mid + flip * half.y, -1.0), 0.04, steel)
+	for y: float in [mid - half.y, mid + half.y]:
+		k.box(prop, Vector3(0, y, -1.0), Vector3(BILLBOARD_SIZE.x, 0.1, 0.1), steel)
+	# Lattice girder under the face, carried by the column head.
+	var low := BILLBOARD_BASE - 0.65
+	var high := BILLBOARD_BASE - 0.12
+	for z: float in [-0.1, -1.0]:
+		for y: float in [low, high]:
+			k.box(prop, Vector3(0, y, z), Vector3(BILLBOARD_SIZE.x + 0.4, 0.1, 0.1), steel)
+		var bays := 10
+		for index in bays:
+			var x := -half.x - 0.2 + index * (BILLBOARD_SIZE.x + 0.4) / bays
+			var x2 := x + (BILLBOARD_SIZE.x + 0.4) / bays
+			k.pipe(prop, Vector3(x, low, z), Vector3(x2, high, z), 0.03, steel)
+			k.pipe(prop, Vector3(x, high, z), Vector3(x2, low, z), 0.03, steel)
+			k.box(prop, Vector3(x, (low + high) * 0.5, z), Vector3(0.08, high - low, 0.08), steel)
+	# Service catwalk in front of the girder, with a railing and the down-lights' boxes.
+	var walk := low - 0.1
+	k.box(prop, Vector3(0, walk, 0.55), Vector3(BILLBOARD_SIZE.x + 1.4, 0.06, 1.3), k.grating)
+	k.box(prop, Vector3(0, walk - 0.08, 1.2), Vector3(BILLBOARD_SIZE.x + 1.4, 0.12, 0.06), steel)
+	k.handrail(prop, Vector3(-half.x - 0.7, walk, 1.15), Vector3(half.x + 0.7, walk, 1.15), steel)
+	for x: float in [-1.0, 1.0]:
+		k.handrail(prop, Vector3(x * (half.x + 0.7), walk, -0.05), Vector3(x * (half.x + 0.7), walk, 1.15), steel)
+	k.box(prop, Vector3(-0.9, walk + 0.35, -0.05), Vector3(0.6, 0.6, 0.25), _white)
+	k.box(prop, Vector3(0.0, walk + 0.35, -0.05), Vector3(0.45, 0.45, 0.2), k.paint(Color("#d8642a")))
+	# Floodlights on arms over the top edge, aimed back down at the poster.
+	var top := mid + half.y + 0.24
+	for index in 5:
+		var x := -half.x + 1.2 + index * (BILLBOARD_SIZE.x - 2.4) / 4.0
+		var head := Vector3(x, top + 0.9, 1.9)
+		k.pipe(prop, Vector3(x, top, -0.3), head, 0.035, k.stainless_dark)
+		k.pipe(prop, Vector3(x, top, -0.8), head, 0.025, k.stainless_dark)
+		var housing := k.box(prop, head + Vector3(0, 0.05, 0.1), Vector3(0.55, 0.16, 0.42), _dark)
+		housing.rotation.x = -0.5
+		var lens := k.box(prop, head + Vector3(0, -0.05, 0.08), Vector3(0.48, 0.03, 0.36), _billboard_lamp)
+		lens.rotation.x = -0.5
+	_commit(prop)
+
+
+## The company logo on a flat enamel plate (assets/brand/logo_sign.png, see tools/brand). Plain quads
+## sharing one material, so the zone merges every plate into one mesh.
+func _logo_plate(center: Vector3, yaw: float, width: float) -> void:
+	var texture := load(LOGO_SIGN) as Texture2D
+	if texture == null:
+		return
+	var quad := QuadMesh.new()
+	quad.size = Vector2(width, width * texture.get_height() / texture.get_width())
+	if _logo_material == null:
+		_logo_material = StandardMaterial3D.new()
+		_logo_material.albedo_texture = texture
+		_logo_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		_logo_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		_logo_material.roughness = 0.45
+	var plate := MeshInstance3D.new()
+	plate.mesh = quad
+	plate.material_override = _logo_material
+	plate.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	plate.position = center
+	plate.rotation.y = yaw
+	_zone.add_child(plate)
 
 
 func _barrier(pivot: Vector3, yaw: float, raised: bool) -> void:

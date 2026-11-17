@@ -105,6 +105,9 @@ func _load(directory: String) -> String:
 	if not result.data is Dictionary or not result.data.get("RM-WH") is Dictionary \
 			or not Master.number(result.data["RM-WH"].get("positions"), 1, 10000, true):
 		return "storage_capacity.json [RM-WH].positions: expected a whole number of pallet positions."
+	if result.data.has("SFG-WH") and (not result.data["SFG-WH"] is Dictionary
+			or not Master.number(result.data["SFG-WH"].get("capacity_kg"), 1, 1000000)):
+		return "storage_capacity.json [SFG-WH].capacity_kg: expected a capacity in kg."
 	storage_capacity = result.data
 	result = Master.read("scheduling", directory)
 	if not result.error.is_empty():
@@ -638,6 +641,11 @@ func raw_capacity() -> int:
 	return int(storage_capacity.get("RM-WH", {}).get("positions", 0))
 
 
+## Semi-finished store capacity in kg; unlimited when not configured.
+func sfg_capacity() -> float:
+	return float(storage_capacity.get("SFG-WH", {}).get("capacity_kg", INF))
+
+
 ## Add storage settings that a save made before warehouse capacity existed does not carry.
 func backfill_storage(fresh: Dictionary, fresh_capacity: Dictionary) -> void:
 	for code in materials:
@@ -649,6 +657,9 @@ func backfill_storage(fresh: Dictionary, fresh_capacity: Dictionary) -> void:
 			materials[code].storage = "shelf"
 	if storage_capacity.is_empty():
 		storage_capacity = fresh_capacity.duplicate(true)
+	for location in fresh_capacity:
+		if not storage_capacity.has(location):
+			storage_capacity[location] = fresh_capacity[location].duplicate(true)
 
 
 ## MRP settings for a material, with defaults for anything not set.

@@ -2,6 +2,7 @@ extends RefCounted
 ## Authoritative chocolate-wafer line. Only fixed simulation ticks move people or material.
 
 const Cell = preload("res://simulation/production_cell.gd")
+const SFG_FULL := "Waiting for SFG space"
 const ERP = preload("res://erp/operations.gd")
 const Machine = preload("res://simulation/machine.gd")
 const Storage = preload("res://simulation/storage.gd")
@@ -96,6 +97,8 @@ var raw_at_oven: Cart
 var cooked_at_oven: Cart
 var cooked_at_coater: Cart
 var sfg_dock: Cart
+## Orders whose loaded cart is waiting at its machine because SFG-WH has no room for the load.
+var sfg_waiting := {}
 var pack_dock: Cart
 var warehouse_reserved_slot := -1
 var box_progress := 0.0
@@ -536,7 +539,7 @@ func _step_explicit() -> void:
 			_advance_original_stage(order)
 		if elapsed_ticks % 4 == 3 and order.status == "In Progress":
 			if _run.has("cell"):
-				var state: String = _run.cell.state
+				var state: String = SFG_FULL if sfg_waiting.has(id) else _run.cell.state
 				var waiting := state.begins_with("Waiting") or state in ["Blocked", "Ready"]
 				if waiting:
 					order.logistics_seconds += 1.0
@@ -618,6 +621,8 @@ func _monitor_stage(order: Dictionary) -> void:
 				delay = "Waiting for carts, packaging supplies or pallet space"
 	if order.packed > 0 and order.packed == order.boxes and order.stage == "pack":
 		delay = "Waiting for forklift or warehouse capacity"
+	if sfg_waiting.has(order.id):
+		delay = SFG_FULL
 	if not delay.is_empty() and _run.setup <= EPSILON:
 		order.logistics_seconds += 1.0
 	_set_delay(order, delay)
@@ -768,7 +773,7 @@ func _stage_jobs() -> Array[FloorJob]:
 		var finished := erp.dough_finished() and hopper.quantity + hopper_reserved <= EPSILON
 		if _available(raw_at_extruder, Cart.Site.EXTRUDER):
 			if raw_at_extruder.stock.quantity > EPSILON and sfg_dock == null \
-					and (finished or raw_at_extruder.stock.free_space() <= EPSILON):
+					and (finished or raw_at_extruder.stock.free_space() <= EPSILON) and _sfg_fits(raw_at_extruder):
 				jobs.append(_move(raw_at_extruder, Cart.Site.SFG_DOCK, stock_point, "Deliver raw wafers to stock"))
 			elif not active and raw_at_extruder.stock.quantity <= EPSILON:
 				jobs.append(_move(raw_at_extruder, Cart.Site.PARKING, raw_at_extruder.home, "Return raw cart"))
@@ -778,7 +783,7 @@ func _stage_jobs() -> Array[FloorJob]:
 				jobs.append(_move(empty, Cart.Site.EXTRUDER, layout.port(&"Extruder", &"raw_dock"), "Stage raw cart"))
 	elif stage == "bake":
 		if _available(cooked_at_oven, Cart.Site.OVEN_COOKED):
-			if cooked_at_oven.stock.quantity > EPSILON and sfg_dock == null:
+			if cooked_at_oven.stock.quantity > EPSILON and sfg_dock == null and _sfg_fits(cooked_at_oven):
 				jobs.append(_move(cooked_at_oven, Cart.Site.SFG_DOCK, stock_point, "Deliver baked wafers to stock"))
 			elif active and oven.state == Oven.State.READY and oven.owner == &"":
 				jobs.append(_handling(JobKind.UNLOAD_OVEN, cooked_at_oven, "Unload baked wafers"))
@@ -794,7 +799,7 @@ func _stage_jobs() -> Array[FloorJob]:
 			var waiting: float = _run.output.quantity
 			var finished: bool = float(order.get("progress", {}).get("coat", 0.0)) + EPSILON >= order.recipe.target
 			if out.stock.quantity > EPSILON and (out.stock.free_space() <= EPSILON or (finished and waiting <= EPSILON)):
-				if sfg_dock == null:
+				if sfg_dock == null and _sfg_fits(out):
 					jobs.append(_move(out, Cart.Site.SFG_DOCK, stock_point, "Deliver coated wafers to stock"))
 			elif active and waiting > EPSILON and (finished or waiting + EPSILON >= minf(out.stock.free_space(), _run.output.capacity)):
 				jobs.append(_handling(JobKind.LOAD_COATED, out, "Load coated wafers"))
@@ -809,6 +814,18 @@ func _stage_jobs() -> Array[FloorJob]:
 		if empty != null:
 			jobs.append(_move(empty, Cart.Site.SFG_DOCK, stock_point, "Collect a stock cart"))
 	return jobs
+
+
+## True when SFG-WH has room for the cart's load. Otherwise the cart stays at its machine,
+## so a full store backs up the stage instead of blocking the shared dock.
+func _sfg_fits(cart: Cart) -> bool:
+	var fits := erp == null or erp.sfg_room() + EPSILON >= cart.stock.quantity
+	if erp != null:
+		if fits:
+			sfg_waiting.erase(erp.scope_id)
+		else:
+			sfg_waiting[erp.scope_id] = true
+	return fits
 
 
 func _cart_matches(cart: Cart, category: String) -> bool:
