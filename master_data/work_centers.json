@@ -454,7 +454,8 @@
     "description": "Coating Pan 01",
     "operation": "gum_coat",
     "categories": [
-      "Chewing gum"
+      "Chewing gum",
+      "Panned nuts"
     ],
     "coatings": [],
     "technical": {
@@ -476,7 +477,11 @@
       "PELLET-MELON-XY",
       "FRUIT-STRAW",
       "FRUIT-ORANGE",
-      "FRUIT-APPLE"
+      "FRUIT-APPLE",
+      "PANNED-HAZEL-MILK",
+      "PANNED-ALMOND-DARK",
+      "PANNED-PEANUT-RAINBOW",
+      "DRAGEE-ALMOND"
     ]
   },
   {
@@ -485,7 +490,8 @@
     "description": "Coating Pan 02",
     "operation": "gum_coat",
     "categories": [
-      "Chewing gum"
+      "Chewing gum",
+      "Panned nuts"
     ],
     "coatings": [],
     "technical": {
@@ -507,7 +513,11 @@
       "PELLET-MELON-XY",
       "FRUIT-STRAW",
       "FRUIT-ORANGE",
-      "FRUIT-APPLE"
+      "FRUIT-APPLE",
+      "PANNED-HAZEL-MILK",
+      "PANNED-ALMOND-DARK",
+      "PANNED-PEANUT-RAINBOW",
+      "DRAGEE-ALMOND"
     ]
   },
   {
@@ -516,7 +526,8 @@
     "description": "Coating Pan 03",
     "operation": "gum_coat",
     "categories": [
-      "Chewing gum"
+      "Chewing gum",
+      "Panned nuts"
     ],
     "coatings": [],
     "technical": {
@@ -538,7 +549,11 @@
       "PELLET-MELON-XY",
       "FRUIT-STRAW",
       "FRUIT-ORANGE",
-      "FRUIT-APPLE"
+      "FRUIT-APPLE",
+      "PANNED-HAZEL-MILK",
+      "PANNED-ALMOND-DARK",
+      "PANNED-PEANUT-RAINBOW",
+      "DRAGEE-ALMOND"
     ]
   },
   {
@@ -593,6 +608,62 @@
     "materials": [
       "FG-3003",
       "FG-3004"
+    ]
+  },
+  {
+    "id": "WC-RST-01",
+    "equipment": "NutRoaster",
+    "description": "Nut Roaster 01",
+    "operation": "nut_roast",
+    "categories": [
+      "Panned nuts"
+    ],
+    "coatings": [],
+    "technical": {
+      "batch_kg": 80,
+      "input_kg": 160,
+      "output_kg": 120
+    },
+    "available": true,
+    "supply_location": "NUT-IN",
+    "input_port": "input_dock",
+    "output_port": "output_dock",
+    "models": [
+      "batch"
+    ],
+    "materials": [
+      "ROAST-HAZEL",
+      "ROAST-ALMOND",
+      "ROAST-PEANUT"
+    ]
+  },
+  {
+    "id": "WC-PKG-05",
+    "equipment": "PouchPacker",
+    "description": "Pouch Packer 01",
+    "operation": "pack",
+    "categories": [
+      "Panned nuts"
+    ],
+    "coatings": [],
+    "technical": {
+      "input_kg": 100,
+      "output_kg": 60,
+      "setup_seconds": 300,
+      "max_rate_kg_h": 420
+    },
+    "available": true,
+    "supply_location": "NUT-PACK-IN",
+    "input_port": "input_dock",
+    "output_port": "output_dock",
+    "models": [
+      "packaging"
+    ],
+    "materials": [
+      "FG-4001",
+      "FG-4002",
+      "FG-4003",
+      "FG-4004"
     ]
   }
 ]

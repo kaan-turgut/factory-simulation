@@ -2734,5 +2734,497 @@
         "handling": "Workers deliver coated gum and packaging supplies. The forklift receives the pallet."
       }
     ]
+  },
+  {
+    "id": "ROUTE-ROAST-HAZEL-WC-RST-01",
+    "description": "Roasted hazelnut kernels / Nut Roaster 01",
+    "version": 1,
+    "categories": [
+      "Panned nuts"
+    ],
+    "active": true,
+    "valid_from": 0,
+    "valid_to": 0,
+    "operations": [
+      {
+        "number": 10,
+        "type": "nut_roast",
+        "work_center": "WC-RST-01",
+        "input": [
+          "RM-NUT-HAZEL"
+        ],
+        "output": "ROAST-HAZEL",
+        "handling": "Workers bring kernel sacks from the roaster staging; carts return roasted kernels to semi-finished stock."
+      }
+    ]
+  },
+  {
+    "id": "ROUTE-ROAST-ALMOND-WC-RST-01",
+    "description": "Roasted almond kernels / Nut Roaster 01",
+    "version": 1,
+    "categories": [
+      "Panned nuts"
+    ],
+    "active": true,
+    "valid_from": 0,
+    "valid_to": 0,
+    "operations": [
+      {
+        "number": 10,
+        "type": "nut_roast",
+        "work_center": "WC-RST-01",
+        "input": [
+          "RM-NUT-ALMOND"
+        ],
+        "output": "ROAST-ALMOND",
+        "handling": "Workers bring kernel sacks from the roaster staging; carts return roasted kernels to semi-finished stock."
+      }
+    ]
+  },
+  {
+    "id": "ROUTE-ROAST-PEANUT-WC-RST-01",
+    "description": "Roasted blanched peanut kernels / Nut Roaster 01",
+    "version": 1,
+    "categories": [
+      "Panned nuts"
+    ],
+    "active": true,
+    "valid_from": 0,
+    "valid_to": 0,
+    "operations": [
+      {
+        "number": 10,
+        "type": "nut_roast",
+        "work_center": "WC-RST-01",
+        "input": [
+          "RM-NUT-PEANUT"
+        ],
+        "output": "ROAST-PEANUT",
+        "handling": "Workers bring kernel sacks from the roaster staging; carts return roasted kernels to semi-finished stock."
+      }
+    ]
+  },
+  {
+    "id": "ROUTE-PANNED-HAZEL-MILK-WC-PAN-01",
+    "description": "Milk chocolate panned hazelnuts / Coating Pan 01",
+    "version": 1,
+    "categories": [
+      "Panned nuts"
+    ],
+    "active": true,
+    "valid_from": 0,
+    "valid_to": 0,
+    "operations": [
+      {
+        "number": 10,
+        "type": "gum_coat",
+        "work_center": "WC-PAN-01",
+        "input": [
+          "ROAST-HAZEL",
+          "RM-COAT-1001",
+          "RM-GLAZE"
+        ],
+        "output": "PANNED-HAZEL-MILK",
+        "handling": "Carts charge the pan with roasted kernels; the shuttle stages chocolate, syrup and glaze at the pan supply station."
+      }
+    ]
+  },
+  {
+    "id": "ROUTE-PANNED-HAZEL-MILK-WC-PAN-02",
+    "description": "Milk chocolate panned hazelnuts / Coating Pan 02",
+    "version": 1,
+    "categories": [
+      "Panned nuts"
+    ],
+    "active": true,
+    "valid_from": 0,
+    "valid_to": 0,
+    "operations": [
+      {
+        "number": 10,
+        "type": "gum_coat",
+        "work_center": "WC-PAN-02",
+        "input": [
+          "ROAST-HAZEL",
+          "RM-COAT-1001",
+          "RM-GLAZE"
+        ],
+        "output": "PANNED-HAZEL-MILK",
+        "handling": "Carts charge the pan with roasted kernels; the shuttle stages chocolate, syrup and glaze at the pan supply station."
+      }
+    ]
+  },
+  {
+    "id": "ROUTE-PANNED-HAZEL-MILK-WC-PAN-03",
+    "description": "Milk chocolate panned hazelnuts / Coating Pan 03",
+    "version": 1,
+    "categories": [
+      "Panned nuts"
+    ],
+    "active": true,
+    "valid_from": 0,
+    "valid_to": 0,
+    "operations": [
+      {
+        "number": 10,
+        "type": "gum_coat",
+        "work_center": "WC-PAN-03",
+        "input": [
+          "ROAST-HAZEL",
+          "RM-COAT-1001",
+          "RM-GLAZE"
+        ],
+        "output": "PANNED-HAZEL-MILK",
+        "handling": "Carts charge the pan with roasted kernels; the shuttle stages chocolate, syrup and glaze at the pan supply station."
+      }
+    ]
+  },
+  {
+    "id": "ROUTE-PANNED-ALMOND-DARK-WC-PAN-01",
+    "description": "Dark chocolate panned almonds / Coating Pan 01",
+    "version": 1,
+    "categories": [
+      "Panned nuts"
+    ],
+    "active": true,
+    "valid_from": 0,
+    "valid_to": 0,
+    "operations": [
+      {
+        "number": 10,
+        "type": "gum_coat",
+        "work_center": "WC-PAN-01",
+        "input": [
+          "ROAST-ALMOND",
+          "RM-COAT-1002",
+          "RM-GLAZE"
+        ],
+        "output": "PANNED-ALMOND-DARK",
+        "handling": "Carts charge the pan with roasted kernels; the shuttle stages chocolate, syrup and glaze at the pan supply station."
+      }
+    ]
+  },
+  {
+    "id": "ROUTE-PANNED-ALMOND-DARK-WC-PAN-02",
+    "description": "Dark chocolate panned almonds / Coating Pan 02",
+    "version": 1,
+    "categories": [
+      "Panned nuts"
+    ],
+    "active": true,
+    "valid_from": 0,
+    "valid_to": 0,
+    "operations": [
+      {
+        "number": 10,
+        "type": "gum_coat",
+        "work_center": "WC-PAN-02",
+        "input": [
+          "ROAST-ALMOND",
+          "RM-COAT-1002",
+          "RM-GLAZE"
+        ],
+        "output": "PANNED-ALMOND-DARK",
+        "handling": "Carts charge the pan with roasted kernels; the shuttle stages chocolate, syrup and glaze at the pan supply station."
+      }
+    ]
+  },
+  {
+    "id": "ROUTE-PANNED-ALMOND-DARK-WC-PAN-03",
+    "description": "Dark chocolate panned almonds / Coating Pan 03",
+    "version": 1,
+    "categories": [
+      "Panned nuts"
+    ],
+    "active": true,
+    "valid_from": 0,
+    "valid_to": 0,
+    "operations": [
+      {
+        "number": 10,
+        "type": "gum_coat",
+        "work_center": "WC-PAN-03",
+        "input": [
+          "ROAST-ALMOND",
+          "RM-COAT-1002",
+          "RM-GLAZE"
+        ],
+        "output": "PANNED-ALMOND-DARK",
+        "handling": "Carts charge the pan with roasted kernels; the shuttle stages chocolate, syrup and glaze at the pan supply station."
+      }
+    ]
+  },
+  {
+    "id": "ROUTE-PANNED-PEANUT-RAINBOW-WC-PAN-01",
+    "description": "Candy-coated chocolate peanuts / Coating Pan 01",
+    "version": 1,
+    "categories": [
+      "Panned nuts"
+    ],
+    "active": true,
+    "valid_from": 0,
+    "valid_to": 0,
+    "operations": [
+      {
+        "number": 10,
+        "type": "gum_coat",
+        "work_center": "WC-PAN-01",
+        "input": [
+          "ROAST-PEANUT",
+          "RM-COAT-1001",
+          "RM-SYRUP-SUGAR",
+          "RM-COLOR-RED",
+          "RM-COLOR-ORANGE",
+          "RM-COLOR-GREEN",
+          "RM-WAX"
+        ],
+        "output": "PANNED-PEANUT-RAINBOW",
+        "handling": "Carts charge the pan with roasted kernels; the shuttle stages chocolate, syrup and glaze at the pan supply station."
+      }
+    ]
+  },
+  {
+    "id": "ROUTE-PANNED-PEANUT-RAINBOW-WC-PAN-02",
+    "description": "Candy-coated chocolate peanuts / Coating Pan 02",
+    "version": 1,
+    "categories": [
+      "Panned nuts"
+    ],
+    "active": true,
+    "valid_from": 0,
+    "valid_to": 0,
+    "operations": [
+      {
+        "number": 10,
+        "type": "gum_coat",
+        "work_center": "WC-PAN-02",
+        "input": [
+          "ROAST-PEANUT",
+          "RM-COAT-1001",
+          "RM-SYRUP-SUGAR",
+          "RM-COLOR-RED",
+          "RM-COLOR-ORANGE",
+          "RM-COLOR-GREEN",
+          "RM-WAX"
+        ],
+        "output": "PANNED-PEANUT-RAINBOW",
+        "handling": "Carts charge the pan with roasted kernels; the shuttle stages chocolate, syrup and glaze at the pan supply station."
+      }
+    ]
+  },
+  {
+    "id": "ROUTE-PANNED-PEANUT-RAINBOW-WC-PAN-03",
+    "description": "Candy-coated chocolate peanuts / Coating Pan 03",
+    "version": 1,
+    "categories": [
+      "Panned nuts"
+    ],
+    "active": true,
+    "valid_from": 0,
+    "valid_to": 0,
+    "operations": [
+      {
+        "number": 10,
+        "type": "gum_coat",
+        "work_center": "WC-PAN-03",
+        "input": [
+          "ROAST-PEANUT",
+          "RM-COAT-1001",
+          "RM-SYRUP-SUGAR",
+          "RM-COLOR-RED",
+          "RM-COLOR-ORANGE",
+          "RM-COLOR-GREEN",
+          "RM-WAX"
+        ],
+        "output": "PANNED-PEANUT-RAINBOW",
+        "handling": "Carts charge the pan with roasted kernels; the shuttle stages chocolate, syrup and glaze at the pan supply station."
+      }
+    ]
+  },
+  {
+    "id": "ROUTE-DRAGEE-ALMOND-WC-PAN-01",
+    "description": "Pastel sugared almond dragees / Coating Pan 01",
+    "version": 1,
+    "categories": [
+      "Panned nuts"
+    ],
+    "active": true,
+    "valid_from": 0,
+    "valid_to": 0,
+    "operations": [
+      {
+        "number": 10,
+        "type": "gum_coat",
+        "work_center": "WC-PAN-01",
+        "input": [
+          "ROAST-ALMOND",
+          "RM-SYRUP-SUGAR",
+          "RM-COLOR-RED",
+          "RM-WAX"
+        ],
+        "output": "DRAGEE-ALMOND",
+        "handling": "Carts charge the pan with roasted kernels; the shuttle stages chocolate, syrup and glaze at the pan supply station."
+      }
+    ]
+  },
+  {
+    "id": "ROUTE-DRAGEE-ALMOND-WC-PAN-02",
+    "description": "Pastel sugared almond dragees / Coating Pan 02",
+    "version": 1,
+    "categories": [
+      "Panned nuts"
+    ],
+    "active": true,
+    "valid_from": 0,
+    "valid_to": 0,
+    "operations": [
+      {
+        "number": 10,
+        "type": "gum_coat",
+        "work_center": "WC-PAN-02",
+        "input": [
+          "ROAST-ALMOND",
+          "RM-SYRUP-SUGAR",
+          "RM-COLOR-RED",
+          "RM-WAX"
+        ],
+        "output": "DRAGEE-ALMOND",
+        "handling": "Carts charge the pan with roasted kernels; the shuttle stages chocolate, syrup and glaze at the pan supply station."
+      }
+    ]
+  },
+  {
+    "id": "ROUTE-DRAGEE-ALMOND-WC-PAN-03",
+    "description": "Pastel sugared almond dragees / Coating Pan 03",
+    "version": 1,
+    "categories": [
+      "Panned nuts"
+    ],
+    "active": true,
+    "valid_from": 0,
+    "valid_to": 0,
+    "operations": [
+      {
+        "number": 10,
+        "type": "gum_coat",
+        "work_center": "WC-PAN-03",
+        "input": [
+          "ROAST-ALMOND",
+          "RM-SYRUP-SUGAR",
+          "RM-COLOR-RED",
+          "RM-WAX"
+        ],
+        "output": "DRAGEE-ALMOND",
+        "handling": "Carts charge the pan with roasted kernels; the shuttle stages chocolate, syrup and glaze at the pan supply station."
+      }
+    ]
+  },
+  {
+    "id": "ROUTE-FG-4001-WC-PKG-05",
+    "description": "Golden Grove Milk Chocolate Hazelnuts / Pouch Packer 01",
+    "version": 1,
+    "categories": [
+      "Panned nuts"
+    ],
+    "active": true,
+    "valid_from": 0,
+    "valid_to": 0,
+    "operations": [
+      {
+        "number": 10,
+        "type": "pack",
+        "work_center": "WC-PKG-05",
+        "input": [
+          "PANNED-HAZEL-MILK",
+          "PK-FILM-4001",
+          "PK-BOX-4001",
+          "PK-LABEL-4001",
+          "PK-PALLET"
+        ],
+        "output": "FG-4001",
+        "handling": "Workers deliver panned nuts and packaging supplies. The forklift receives the pallet."
+      }
+    ]
+  },
+  {
+    "id": "ROUTE-FG-4002-WC-PKG-05",
+    "description": "Golden Grove Dark Chocolate Almonds / Pouch Packer 01",
+    "version": 1,
+    "categories": [
+      "Panned nuts"
+    ],
+    "active": true,
+    "valid_from": 0,
+    "valid_to": 0,
+    "operations": [
+      {
+        "number": 10,
+        "type": "pack",
+        "work_center": "WC-PKG-05",
+        "input": [
+          "PANNED-ALMOND-DARK",
+          "PK-FILM-4002",
+          "PK-BOX-4002",
+          "PK-LABEL-4002",
+          "PK-PALLET"
+        ],
+        "output": "FG-4002",
+        "handling": "Workers deliver panned nuts and packaging supplies. The forklift receives the pallet."
+      }
+    ]
+  },
+  {
+    "id": "ROUTE-FG-4003-WC-PKG-05",
+    "description": "Rainbow Rollers Candy-Coated Chocolate Peanuts / Pouch Packer 01",
+    "version": 1,
+    "categories": [
+      "Panned nuts"
+    ],
+    "active": true,
+    "valid_from": 0,
+    "valid_to": 0,
+    "operations": [
+      {
+        "number": 10,
+        "type": "pack",
+        "work_center": "WC-PKG-05",
+        "input": [
+          "PANNED-PEANUT-RAINBOW",
+          "PK-FILM-4003",
+          "PK-BOX-4003",
+          "PK-LABEL-4003",
+          "PK-PALLET"
+        ],
+        "output": "FG-4003",
+        "handling": "Workers deliver panned nuts and packaging supplies. The forklift receives the pallet."
+      }
+    ]
+  },
+  {
+    "id": "ROUTE-FG-4004-WC-PKG-05",
+    "description": "Chicoletti Confetti Pastel Sugared Almonds / Pouch Packer 01",
+    "version": 1,
+    "categories": [
+      "Panned nuts"
+    ],
+    "active": true,
+    "valid_from": 0,
+    "valid_to": 0,
+    "operations": [
+      {
+        "number": 10,
+        "type": "pack",
+        "work_center": "WC-PKG-05",
+        "input": [
+          "DRAGEE-ALMOND",
+          "PK-FILM-4004",
+          "PK-BOX-4004",
+          "PK-LABEL-4004",
+          "PK-PALLET"
+        ],
+        "output": "FG-4004",
+        "handling": "Workers deliver panned nuts and packaging supplies. The forklift receives the pallet."
+      }
+    ]
   }
 ]

@@ -45,9 +45,13 @@ const PROFILES := {
 	&"GumPan03": ["coating_pan", -5.0, 1.05],
 	&"WalletPacker": ["wallet_packer", -5.0, 1.0],
 	&"BottleFiller": ["bottle_filler", -5.0, 1.0],
+	# No recordings of their own yet: the roaster's burner and fans reuse the oven loop lower,
+	# the pouch packer the wallet packer's mechanism slower.
+	&"NutRoaster": ["oven", -5.0, 0.86],
+	&"PouchPacker": ["wallet_packer", -5.0, 0.9],
 }
 ## Cells whose work is a timed batch rather than a running rate.
-const BATCH_CELLS := [&"CreamMixer", &"GumMixer", &"GumPan01", &"GumPan02", &"GumPan03"]
+const BATCH_CELLS := [&"CreamMixer", &"GumMixer", &"GumPan01", &"GumPan02", &"GumPan03", &"NutRoaster"]
 const FORKLIFT_DRIVE_DB := -9.0
 const FORKLIFT_LIFT_DB := -4.0
 const FORKLIFT_BEEP_DB := -14.0

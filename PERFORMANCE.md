@@ -173,3 +173,7 @@ Godot 4.7.2 Compatibility, M4 Pro, 1280 × 800, **uncapped** (max FPS 0, vsync o
 | Midnight (no sun shadows) | 1,294 | 0.58 M | 3.6 | 143–145 |
 
 Uncapped FPS varied by about 25 FPS between back-to-back runs of the same hour, so it does not separate the hours. Draw calls and primitives do: noon matches the old fixed sun exactly, a low sun adds about 15 % primitives to the shadow pass, and night skips the shadow pass. The cycle itself retunes at most once per simulated minute.
+
+## Panned-nut line (Nov 2026)
+
+Same M4 Pro, Godot 4.7.2 Compatibility, 1280 × 800, uncapped and without vsync, home view of a new instance, median of 300 frames after 120 warm-up frames. Before the nut line: 6.90 ms (145 FPS), about 1.23 M triangles and 2,131 draws per frame (shadow passes included). With the roaster, pouch packer, their staged supplies and department signs: 6.89 ms (145 FPS), about 1.29 M triangles and 2,311 draws. The Blender models merge per material (about 12.4 k and 9.8 k triangles). Panned pieces are multimeshes of 100-triangle pieces (150 per pan, 180 on the roaster's cooling sieve) drawn only within 50 m and only while a batch runs or cools.

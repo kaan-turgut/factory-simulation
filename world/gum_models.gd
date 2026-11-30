@@ -35,6 +35,10 @@ class PanModel:
 	var drum: Node3D
 	var charge: Node3D
 	var colour: StandardMaterial3D
+	## Gum pellets on the heap; panned nuts and dragees use `pieces` instead.
+	var pellets: Node3D
+	var pieces: MultiMeshInstance3D
+	var _colours: Array = []
 
 	func animate(coating: bool, delta: float) -> void:
 		charge.visible = coating
@@ -44,6 +48,48 @@ class PanModel:
 	func tint(color: Color) -> void:
 		if colour.albedo_color != color:
 			colour.albedo_color = color
+
+	## Shows panned pieces of `mesh` in `colours` on the heap, or gum pellets when `mesh` is null.
+	func use_pieces(mesh: Mesh, colours: Array, surface: Material = null) -> void:
+		pellets.visible = mesh == null
+		if mesh == null:
+			if pieces != null:
+				pieces.visible = false
+			return
+		if pieces == null:
+			pieces = _scatter(surface)
+			charge.add_child(pieces)
+		pieces.visible = true
+		if pieces.multimesh.mesh != mesh:
+			pieces.multimesh.mesh = mesh
+		if _colours != colours:
+			_colours = colours.duplicate()
+			for index in pieces.multimesh.instance_count:
+				var shade := 1.0 + (float(index * 29 % 9) - 4.0) * 0.03
+				var tint: Color = colours[index % colours.size()]
+				pieces.multimesh.set_instance_color(index, Color(tint.r * shade, tint.g * shade, tint.b * shade))
+
+	## Pieces over the top of the heap, larger than life so they read from the camera.
+	static func _scatter(surface: Material) -> MultiMeshInstance3D:
+		var multi := MultiMesh.new()
+		multi.transform_format = MultiMesh.TRANSFORM_3D
+		multi.use_colors = true
+		multi.instance_count = 150
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 1931
+		for index in multi.instance_count:
+			var radius := sqrt(rng.randf()) * 0.54
+			var angle := rng.randf() * TAU
+			var height := 0.2 * sqrt(maxf(0.0, 1.0 - pow(radius / 0.58, 2.0)))
+			var basis := Basis(Vector3.UP, rng.randf() * TAU).rotated(Vector3.RIGHT, rng.randf_range(-0.6, 0.6))
+			multi.set_instance_transform(index, Transform3D(basis.scaled(Vector3.ONE * 3.0),
+				Vector3(cos(angle) * radius, height + 0.01, sin(angle) * radius)))
+		var view := MultiMeshInstance3D.new()
+		view.multimesh = multi
+		view.material_override = surface
+		view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		view.visibility_range_end = 50.0
+		return view
 
 
 var _kit: Industrial
@@ -199,6 +245,7 @@ func build_pan(station: Equipment, accent: Color, title: String) -> PanModel:
 	heap.radial_segments = 20
 	heap.rings = 8
 	k.add_mesh(model.charge, Vector3.ZERO, heap, model.colour)
+	model.pellets = k.pivot(model.charge, Vector3.ZERO, "Pellets")
 	for index in 9:
 		var angle := index * TAU / 9
 		var piece := SphereMesh.new()
@@ -206,7 +253,7 @@ func build_pan(station: Equipment, accent: Color, title: String) -> PanModel:
 		piece.height = 0.1
 		piece.radial_segments = 8
 		piece.rings = 4
-		k.add_mesh(model.charge, Vector3(cos(angle) * 0.32, 0.1, sin(angle) * 0.24), piece, model.colour)
+		k.add_mesh(model.pellets, Vector3(cos(angle) * 0.32, 0.1, sin(angle) * 0.24), piece, model.colour)
 	# Control arm from the photo: a vertical post bent forward to a hanging push-button box.
 	var post := base + Vector3(0.7, 0, -0.75)
 	k.pipe(root, post + Vector3(0, 1.1, 0), post + Vector3(0, 2.85, 0), 0.035, k.polished)
@@ -243,6 +290,7 @@ func build_pan(station: Equipment, accent: Color, title: String) -> PanModel:
 	k.finish(tilt)
 	k.finish(drum)
 	k.finish(model.charge)
+	k.finish(model.pellets)
 	return model
 
 

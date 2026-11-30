@@ -19,6 +19,20 @@ const STEP_HOURS := STEP_SECONDS / 3600.0
 const EPSILON := Storage.MASS_EPSILON
 const STEP_EPSILON := 1e-8
 const CART_HANDLING_SECONDS := 3.0
+## SFG dock handling. The worker checks the cart label, then carries the trays between the cart and
+## the store's shelves a few at a time: pick, carry, place, walk back. The time follows from the
+## trays moved and the real walk to the shelf face, so a full cart takes longer than a part load.
+const SFG_TRAYS_PER_CART := 6
+const SFG_TRAYS_PER_TRIP := 2
+const SFG_CHECK_SECONDS := 2.0
+const SFG_PICK_SECONDS := 1.4
+const SFG_PLACE_SECONDS := 1.4
+## Where the worker stands beside the cart, toward the store, and how far past the store's centre
+## the shelf face is (pulled in for small stores).
+const SFG_CART_SIDE := 1.0
+const SFG_SHELF_PAST_CENTRE := 1.4
+## Sideways offsets of successive trips, so trays go to different bays of the shelving.
+const SFG_BAY_OFFSETS: Array[float] = [-0.8, 0.5, -1.9]
 const COATER_OUTFEED_KG := 36.0
 const LIFT_HANDLING_SECONDS := 2.0
 ## Extra mast time per rack level above the floor when the forklift stores or retrieves a pallet.
@@ -35,6 +49,9 @@ class FloorJob:
 	var title: String
 	var run := ""
 	var material := ""
+	## SFG dock handling: planned kilograms moved and the total handling time.
+	var amount := 0.0
+	var duration := 0.0
 
 	func _init(
 		action: JobKind, tray: Cart, destination: Cart.Site, at: Vector3, description: String
@@ -170,7 +187,7 @@ func _equipment_implements(id: StringName, operation: String) -> bool:
 			return id == &"Extruder"
 		"pack":
 			return id == &"Packer" or (definition.ports.has(&"input_dock") and definition.ports.has(&"output_dock"))
-		"cream", "spread", "cut", "cool", "gum_mix", "gum_form", "gum_condition", "gum_coat":
+		"cream", "spread", "cut", "cool", "gum_mix", "gum_form", "gum_condition", "gum_coat", "nut_roast":
 			return definition.ports.has(&"input_dock") and definition.ports.has(&"output_dock")
 		"bake":
 			return definition.ports.has(&"raw_dock") and definition.ports.has(&"cooked_dock")
@@ -818,14 +835,32 @@ func _stage_jobs() -> Array[FloorJob]:
 
 ## True when SFG-WH has room for the cart's load. Otherwise the cart stays at its machine,
 ## so a full store backs up the stage instead of blocking the shared dock.
+##
+## Only stages that bring new material into the store are held back (batter and extrusion, cream
+## and gum mixing). A stage that draws its input from SFG-WH frees space only by running, so
+## holding it back could deadlock the line (an oven that cannot unload never loads the raw sheets
+## that would make room); its output always goes back in.
 func _sfg_fits(cart: Cart) -> bool:
-	var fits := erp == null or erp.sfg_room() + EPSILON >= cart.stock.quantity
+	var fits := erp == null or erp.sfg_room() + EPSILON >= cart.stock.quantity \
+		or _draws_from_sfg(erp.orders.get(erp.scope_id, {}))
 	if erp != null:
 		if fits:
 			sfg_waiting.erase(erp.scope_id)
 		else:
 			sfg_waiting[erp.scope_id] = true
 	return fits
+
+
+## True when an order's manufactured input comes out of SFG-WH (it transforms stock already counted there).
+func _draws_from_sfg(order: Dictionary) -> bool:
+	if not order.has("stage") or order.stage in ["mix", "extrude"]:
+		return false
+	if order.stage in ["bake", "coat"]:
+		return true
+	for code in order.recipe.get("internals", [order.recipe.get("input", "")]):
+		if erp.catalog.materials.get(code, {}).get("location", "") == "SFG-WH":
+			return true
+	return false
 
 
 func _cart_matches(cart: Cart, category: String) -> bool:
@@ -1583,7 +1618,11 @@ func _continue_job(worker: Operator, job: FloorJob) -> void:
 			if job.kind == JobKind.LOAD_OVEN:
 				oven.state = Oven.State.LOADING
 				worker.work(erp.active().get("standard", {}).get("loading_seconds", CART_HANDLING_SECONDS) if erp != null else CART_HANDLING_SECONDS, Operator.State.LOADING)
-			elif job.kind in [JobKind.LOAD_COATED, JobKind.SFG_LOAD]:
+			elif job.kind in [JobKind.SFG_LOAD, JobKind.SFG_UNLOAD]:
+				job.amount = _sfg_issue_amount(cart) if job.kind == JobKind.SFG_LOAD else cart.stock.quantity
+				job.duration = sfg_handling_seconds(cart, job.amount)
+				worker.work(job.duration, Operator.State.LOADING if job.kind == JobKind.SFG_LOAD else Operator.State.UNLOADING)
+			elif job.kind == JobKind.LOAD_COATED:
 				worker.work(CART_HANDLING_SECONDS, Operator.State.LOADING)
 			else:
 				if job.kind == JobKind.UNLOAD_OVEN:
@@ -1628,9 +1667,8 @@ func _continue_job(worker: Operator, job: FloorJob) -> void:
 		JobKind.SFG_LOAD:
 			var order := erp.active()
 			var code: String = cart.material if _run.has("cell") else order.recipe.input
-			var amount := minf(cart.stock.free_space(), minf(erp.stock(code, "SFG-WH"), order.remaining.get(code, 0.0)))
-			if _run.has("cell"):
-				amount = minf(amount, _run.cell.inputs[code].free_space())
+			# Only what the worker actually carried over, and never more than is there now.
+			var amount := minf(job.amount, _sfg_issue_amount(cart))
 			if amount > EPSILON:
 				erp._consume(order, code, amount, "SFG-WH", "Issue reserved material to production cart")
 				cart.stock.apply_transfer(amount, 0.0)
@@ -1645,6 +1683,123 @@ func _continue_job(worker: Operator, job: FloorJob) -> void:
 	cart.owner = &""
 	floor_assignments.erase(worker.id)
 	worker.idle()
+
+
+## Kilograms an SFG_LOAD job can issue to `cart` now: the cart's room, the stock, what the order still
+## needs, and for a cell the room in its input buffer.
+func _sfg_issue_amount(cart: Cart) -> float:
+	var order := erp.active()
+	var code: String = cart.material if _run.has("cell") else order.recipe.input
+	var amount := minf(cart.stock.free_space(), minf(erp.stock(code, "SFG-WH"), order.remaining.get(code, 0.0)))
+	if _run.has("cell"):
+		amount = minf(amount, _run.cell.inputs[code].free_space())
+	return maxf(amount, 0.0)
+
+
+## Trays a cart load of `kilograms` fills (a part-filled tray counts as one).
+func sfg_trays(cart: Cart, kilograms: float) -> int:
+	if kilograms <= EPSILON or cart.stock.capacity <= EPSILON:
+		return 0
+	return ceili(kilograms / cart.stock.capacity * SFG_TRAYS_PER_CART - 0.001)
+
+
+## Where the worker stands beside a cart at the SFG dock, on the store side.
+func sfg_cart_side(cart: Cart) -> Vector3:
+	return cart.position + _sfg_inward(cart) * SFG_CART_SIDE
+
+
+## Shelf face for trip `trip`: straight into the store past its centre, shifted sideways per trip.
+func sfg_shelf_point(cart: Cart, trip: int) -> Vector3:
+	var centre := layout.center(&"SFGWarehouse")
+	var inward := _sfg_inward(cart)
+	var reach := Vector2(centre.x - cart.position.x, centre.z - cart.position.z).length()
+	reach += clampf(reach - 4.25, 0.0, SFG_SHELF_PAST_CENTRE)
+	var side := Vector3(-inward.z, 0.0, inward.x) * SFG_BAY_OFFSETS[trip % SFG_BAY_OFFSETS.size()]
+	var point := cart.position + inward * reach + side
+	point.y = cart.position.y
+	return point
+
+
+func _sfg_inward(cart: Cart) -> Vector3:
+	var offset := layout.center(&"SFGWarehouse") - cart.position
+	offset.y = 0.0
+	return offset.normalized() if offset.length() > 0.01 else Vector3.FORWARD
+
+
+## The handling as a timeline of steps: [kind, seconds, from, to, trays carried]. Kinds: "check",
+## "walk", "carry", "pick", "place". Both directions start and end at the cart, where the job
+## started. Pure function of the cart and amount, so the view can replay it from the time left.
+func sfg_handling_steps(cart: Cart, kilograms: float, loading: bool) -> Array:
+	var speed: float = settings[&"floor_speed"]
+	var at_cart := cart.position
+	var side := sfg_cart_side(cart)
+	var steps: Array = [["walk", at_cart.distance_to(side) / speed, at_cart, side, 0],
+		["check", SFG_CHECK_SECONDS, side, side, 0]]
+	var trays := sfg_trays(cart, kilograms)
+	var tray_kg := cart.stock.capacity / SFG_TRAYS_PER_CART
+	var trip := 0
+	while trays > 0:
+		var carried := mini(trays, SFG_TRAYS_PER_TRIP)
+		trays -= carried
+		var shelf := sfg_shelf_point(cart, trip)
+		var walk := side.distance_to(shelf) / speed
+		var carry := side.distance_to(shelf) / (speed * Operator.carry_pace(carried * tray_kg))
+		if loading:
+			steps.append(["walk", walk, side, shelf, 0])
+			steps.append(["pick", SFG_PICK_SECONDS, shelf, shelf, carried])
+			steps.append(["carry", carry, shelf, side, carried])
+			steps.append(["place", SFG_PLACE_SECONDS, side, side, carried])
+		else:
+			steps.append(["pick", SFG_PICK_SECONDS, side, side, carried])
+			steps.append(["carry", carry, side, shelf, carried])
+			steps.append(["place", SFG_PLACE_SECONDS, shelf, shelf, carried])
+			steps.append(["walk", walk, shelf, side, 0])
+		trip += 1
+	steps.append(["walk", side.distance_to(at_cart) / speed, side, at_cart, 0])
+	return steps
+
+
+func sfg_handling_seconds(cart: Cart, kilograms: float, loading: bool = true) -> float:
+	var total := 0.0
+	for step: Array in sfg_handling_steps(cart, kilograms, loading):
+		total += float(step[1])
+	return total
+
+
+## Where a worker handling a cart at the SFG dock is `ahead` seconds after the last fixed step, for the
+## view: position, facing target, step kind, trays in hand and trays already moved. Empty when the
+## worker is not on an SFG handling job.
+func sfg_handling_pose(worker: Operator, ahead: float = 0.0) -> Dictionary:
+	var job: FloorJob = floor_assignments.get(worker.id)
+	if job == null or not job.kind in [JobKind.SFG_LOAD, JobKind.SFG_UNLOAD] \
+			or not worker.state in [Operator.State.LOADING, Operator.State.UNLOADING] or job.duration <= 0.0:
+		return {}
+	var loading := job.kind == JobKind.SFG_LOAD
+	var elapsed := clampf(job.duration - worker.remaining + ahead, 0.0, job.duration)
+	var moved := 0
+	for step: Array in sfg_handling_steps(job.cart, job.amount, loading):
+		var seconds: float = step[1]
+		if elapsed <= seconds:
+			var t := 0.0 if seconds <= 0.0 else elapsed / seconds
+			var from: Vector3 = step[2]
+			var to: Vector3 = step[3]
+			var kind: String = step[0]
+			# Trays leave the cart when picked from it and arrive when placed on it.
+			if kind == ("place" if loading else "pick") and t >= 0.5:
+				moved += int(step[4])
+			# Moving: face the way. Standing: face the cart beside it, otherwise the shelf.
+			var face := to
+			if from.is_equal_approx(to):
+				var by_cart := from.distance_to(job.cart.position) < SFG_CART_SIDE + 0.1
+				face = job.cart.position if by_cart else from + _sfg_inward(job.cart)
+			return {"position": from.lerp(to, t), "face": face, "kind": kind,
+				"in_hand": int(step[4]) if kind == "carry" or (kind == "pick" and t >= 0.5) or (kind == "place" and t < 0.5) else 0,
+				"moved_kg": minf(job.amount, moved * job.cart.stock.capacity / SFG_TRAYS_PER_CART),
+				"loading": loading}
+		elapsed -= seconds
+		if step[0] == ("place" if loading else "pick"):
+			moved += int(step[4])
+	return {}
 
 
 func _job_destination(site: Cart.Site) -> String:

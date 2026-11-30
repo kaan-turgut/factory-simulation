@@ -13,6 +13,8 @@
   "CREAM-IN": "Cream mixer ingredient staging",
   "PACK-IN-02": "Packaging Line 02 supplies",
   "GUM-IN": "Gum mixer ingredient staging",
-  "GUM-PAN-IN": "Coating syrup station",
-  "GUM-PACK-IN": "Gum packaging supplies"
+  "GUM-PAN-IN": "Pan coating supply station",
+  "GUM-PACK-IN": "Gum packaging supplies",
+  "NUT-IN": "Nut roaster kernel staging",
+  "NUT-PACK-IN": "Pouch packer supplies"
 }

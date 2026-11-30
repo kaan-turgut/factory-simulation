@@ -74,7 +74,8 @@
         "WC-PKG-01",
         "WC-PKG-02",
         "WC-PKG-03",
-        "WC-PKG-04"
+        "WC-PKG-04",
+        "WC-PKG-05"
       ],
       "handling_seconds": 120,
       "handling": "Coated carts feed Packaging WIP. The forklift receives the pallet.",
@@ -197,7 +198,11 @@
         "PELLET-MELON-XY",
         "FRUIT-STRAW",
         "FRUIT-ORANGE",
-        "FRUIT-APPLE"
+        "FRUIT-APPLE",
+        "PANNED-HAZEL-MILK",
+        "PANNED-ALMOND-DARK",
+        "PANNED-PEANUT-RAINBOW",
+        "DRAGEE-ALMOND"
       ],
       "centers": [
         "WC-PAN-01",
@@ -206,8 +211,21 @@
       ],
       "handling_seconds": 120,
       "batch_handling_seconds": 60,
-      "handling": "Carts charge the pan with centres; the shuttle stages syrup and wax at the syrup station.",
+      "handling": "Carts charge the pan with centres or roasted kernels; the shuttle stages syrup, chocolate and glaze at the pan supply station.",
       "start_kg": 70
+    },
+    "nut_roast": {
+      "materials": [
+        "ROAST-HAZEL",
+        "ROAST-ALMOND",
+        "ROAST-PEANUT"
+      ],
+      "centers": [
+        "WC-RST-01"
+      ],
+      "handling_seconds": 90,
+      "batch_handling_seconds": 60,
+      "handling": "Workers bring kernel sacks; carts return roasted kernels to semi-finished stock."
     }
   }
 }

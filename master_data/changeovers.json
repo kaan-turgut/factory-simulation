@@ -78,5 +78,21 @@
     "from_value": "gum-sugar",
     "to_value": "gum-sugarfree",
     "seconds": 900
+  },
+  {
+    "id": "NUT-ALLERGEN",
+    "operation": "*",
+    "dimension": "cleaning_group",
+    "from_value": "nuts",
+    "to_value": "*",
+    "seconds": 1200
+  },
+  {
+    "id": "ROAST-NUT",
+    "operation": "nut_roast",
+    "dimension": "flavor",
+    "from_value": "*",
+    "to_value": "*",
+    "seconds": 240
   }
 ]

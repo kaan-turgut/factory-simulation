@@ -11,6 +11,9 @@ const HOME_PITCH := 0.88
 const INSPECTOR_SHIFT := 148.0
 const ZOOM_STEP := 0.88
 const SITE_MARGIN := Vector2(48.0, 52.0)
+## Keyboard pan speed in screen pixels per second, and the multiplier while Shift is held.
+const KEY_PAN_SPEED := 420.0
+const FAST_PAN_FACTOR := 3.0
 
 var _target_focus := Vector3(0.0, 0.2, 0.0)
 var _home_focus := _target_focus
@@ -134,7 +137,8 @@ func _keyboard_pan(delta: float) -> void:
 	direction.x = float(_key(KEY_D, KEY_RIGHT)) - float(_key(KEY_A, KEY_LEFT))
 	direction.y = float(_key(KEY_S, KEY_DOWN)) - float(_key(KEY_W, KEY_UP))
 	if direction != Vector2.ZERO:
-		_pan(direction.normalized() * delta * 420.0)
+		var speed := KEY_PAN_SPEED * (FAST_PAN_FACTOR if Input.is_key_pressed(KEY_SHIFT) else 1.0)
+		_pan(direction.normalized() * delta * speed)
 
 
 func _key(first: Key, second: Key) -> bool:

@@ -1032,6 +1032,84 @@
           -4.2
         ]
       }
+    },
+    {
+      "id": "NutRoaster",
+      "kind": "machine",
+      "cell": [
+        78,
+        42
+      ],
+      "size": [
+        7,
+        5
+      ],
+      "height": 4.2,
+      "elevation": 0,
+      "turns": 0,
+      "clearance": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "movable": true,
+      "ports": {
+        "input_dock": [
+          -1.4,
+          0,
+          -4.7
+        ],
+        "output_dock": [
+          1.4,
+          0,
+          -4.7
+        ],
+        "supply": [
+          0,
+          0,
+          -7.5
+        ]
+      }
+    },
+    {
+      "id": "PouchPacker",
+      "kind": "machine",
+      "cell": [
+        112,
+        43
+      ],
+      "size": [
+        6,
+        4
+      ],
+      "height": 4.4,
+      "elevation": 0,
+      "turns": 0,
+      "clearance": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "movable": true,
+      "ports": {
+        "input_dock": [
+          -1.4,
+          0,
+          -4.2
+        ],
+        "output_dock": [
+          1.4,
+          0,
+          -4.2
+        ],
+        "supply": [
+          0,
+          0,
+          -7.0
+        ]
+      }
     }
   ],
   "size": [

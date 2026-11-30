@@ -19,7 +19,9 @@ func _initialize() -> void:
 func _run() -> void:
 	_master_data()
 	_blocking()
+	_over_capacity()
 	_layout_upgrade()
+	_tray_handling()
 	print("SFG capacity: %d checks, %d failures." % [_checks, _failures])
 	quit(int(_failures > 0))
 
@@ -56,7 +58,8 @@ func _blocking() -> void:
 			waited = waited or order.get("delay", "") == Line.SFG_FULL
 		if waited and step > 30:
 			break
-	_check(peak <= 120.0 + 0.01, "SFG stock never exceeds the capacity (peak %.1f kg)" % peak)
+	# New material stops at the limit; stages that transform SFG stock may return about one cart over it.
+	_check(peak <= 120.0 + 50.0, "SFG stock stays within one cart of the capacity (peak %.1f kg)" % peak)
 	_check(waited, "An order reports it is waiting for SFG space")
 	_check(_call(api, "status").sfg_warehouse.capacity_kg == 120.0, "Agent status reports the capacity")
 	book.catalog.storage_capacity["SFG-WH"].capacity_kg = 2000.0
@@ -68,6 +71,28 @@ func _blocking() -> void:
 			break
 	_check(met, "With room again the blocked stages finish the demand")
 	_check(api.line.sfg_waiting.is_empty(), "No cart waits for space once the store has room")
+
+
+## A store already over capacity (an old save, or a lowered limit) must not freeze stages that draw
+## from it: the oven bakes raw sheets out of SFG and returns them as baked, so it is never held back.
+func _over_capacity() -> void:
+	var api := API.new()
+	var book = api.line.erp
+	book.catalog.storage_capacity["SFG-WH"].capacity_kg = 100.0
+	book._post("RAW-01", 400.0, "", "SFG-WH", "Opening", "", "Over-capacity test stock")
+	var created := _call(api, "create_order", {"code": "BAKED-01", "quantity": 150})
+	_check(created.error.is_empty(), "Bake order created: " + str(created.error))
+	_check(_call(api, "release", {"id": created.order.id}).ok, "Bake order releases")
+	var order: Dictionary = book.orders[created.order.id]
+	var held := false
+	for step in 120:
+		_call(api, "advance", {"seconds": 60})
+		held = held or order.get("delay", "") == Line.SFG_FULL
+		if order.status == "Completed":
+			break
+	_check(not held, "The oven is never held back by a full store")
+	_check(order.status == "Completed", "Baking finishes although the store started over capacity")
+	_check(book.stock("BAKED-01", "SFG-WH") >= 149.0, "Baked sheets went back into SFG")
 
 
 func _layout_upgrade() -> void:
@@ -99,6 +124,56 @@ func _with_old_rack(data: Dictionary) -> Dictionary:
 			row.height = 2.0
 			row.ports = {"stock_dock": [0, 0, -2.15]}
 	return data
+
+
+## Carts at the SFG dock are handled tray by tray: the worker walks into the store and back, so the
+## time grows with the load, and the view sees him at the shelf with trays in hand mid-job.
+func _tray_handling() -> void:
+	var api := API.new()
+	var line: Line = api.line
+	var cart: Line.Cart = line.carts[0]
+	cart.position = line.layout.port(&"SFGWarehouse", &"stock_dock")
+	var full := cart.stock.capacity
+	var empty := line.sfg_handling_seconds(cart, 0.0)
+	var part := line.sfg_handling_seconds(cart, full / Line.SFG_TRAYS_PER_CART)
+	var whole := line.sfg_handling_seconds(cart, full)
+	_check(empty < part and part < whole, "Handling time grows with the trays moved (%.1f / %.1f / %.1f s)" % [empty, part, whole])
+	_check(whole > 20.0 and whole < 90.0, "A full cart takes a realistic time at the dock (%.1f s)" % whole)
+	var shelf := line.sfg_shelf_point(cart, 0)
+	var area: Rect2 = Rect2(line.layout.center(&"SFGWarehouse").x - 6.5, line.layout.center(&"SFGWarehouse").z - 5.0, 13.0, 10.0)
+	_check(area.has_point(Vector2(shelf.x, shelf.z)), "The shelf face is inside the store")
+	for loading in [true, false]:
+		var steps := line.sfg_handling_steps(cart, full, loading)
+		_check((steps[0][2] as Vector3).is_equal_approx(cart.position) and (steps[-1][3] as Vector3).is_equal_approx(cart.position),
+			"Handling starts and ends at the cart")
+		var trays := 0
+		for step: Array in steps:
+			if step[0] == "pick":
+				trays += int(step[4])
+		_check(trays == Line.SFG_TRAYS_PER_CART, "Every tray of a full cart is carried once")
+	# Mid-job pose, from the line's own job bookkeeping.
+	var worker: Line.Operator = line.floor_crew[0]
+	var job := Line.FloorJob.new(Line.JobKind.SFG_UNLOAD, cart, cart.site, cart.position, "Receive")
+	job.amount = full
+	job.duration = whole
+	line.floor_assignments[worker.id] = job
+	worker.work(whole, Line.Operator.State.UNLOADING)
+	var far := 0.0
+	var held := false
+	var moved := 0.0
+	var t := 0.0
+	while t < whole:
+		worker.remaining = whole - t
+		var pose := line.sfg_handling_pose(worker)
+		far = maxf(far, (pose.position as Vector3).distance_to(cart.position))
+		held = held or int(pose.in_hand) > 0
+		_check(pose.moved_kg >= moved - 0.001, "Trays moved never go back")
+		moved = pose.moved_kg
+		t += 0.5
+	_check(far > 4.0, "The worker walks into the store (%.1f m from the cart)" % far)
+	_check(held, "The worker is seen carrying trays")
+	_check(is_equal_approx(moved, full), "All trays have left the cart by the end")
+	line.floor_assignments.erase(worker.id)
 
 
 func _check(condition: bool, label: String) -> void:

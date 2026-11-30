@@ -1850,5 +1850,333 @@
 				"scrap": 0
 			}
 		]
+	},
+	{
+		"parent": "ROAST-HAZEL",
+		"base": 1.0,
+		"version": 1,
+		"active": true,
+		"parts": [
+			{
+				"code": "RM-NUT-HAZEL",
+				"qty": 1.0,
+				"unit": "kg",
+				"scrap": 0
+			}
+		]
+	},
+	{
+		"parent": "ROAST-ALMOND",
+		"base": 1.0,
+		"version": 1,
+		"active": true,
+		"parts": [
+			{
+				"code": "RM-NUT-ALMOND",
+				"qty": 1.0,
+				"unit": "kg",
+				"scrap": 0
+			}
+		]
+	},
+	{
+		"parent": "ROAST-PEANUT",
+		"base": 1.0,
+		"version": 1,
+		"active": true,
+		"parts": [
+			{
+				"code": "RM-NUT-PEANUT",
+				"qty": 1.0,
+				"unit": "kg",
+				"scrap": 0
+			}
+		]
+	},
+	{
+		"parent": "PANNED-HAZEL-MILK",
+		"base": 1.0,
+		"version": 1,
+		"active": true,
+		"parts": [
+			{
+				"code": "ROAST-HAZEL",
+				"qty": 0.4,
+				"unit": "kg",
+				"scrap": 0
+			},
+			{
+				"code": "RM-COAT-1001",
+				"qty": 0.57,
+				"unit": "kg",
+				"scrap": 0
+			},
+			{
+				"code": "RM-GLAZE",
+				"qty": 0.03,
+				"unit": "kg",
+				"scrap": 0
+			}
+		]
+	},
+	{
+		"parent": "PANNED-ALMOND-DARK",
+		"base": 1.0,
+		"version": 1,
+		"active": true,
+		"parts": [
+			{
+				"code": "ROAST-ALMOND",
+				"qty": 0.45,
+				"unit": "kg",
+				"scrap": 0
+			},
+			{
+				"code": "RM-COAT-1002",
+				"qty": 0.52,
+				"unit": "kg",
+				"scrap": 0
+			},
+			{
+				"code": "RM-GLAZE",
+				"qty": 0.03,
+				"unit": "kg",
+				"scrap": 0
+			}
+		]
+	},
+	{
+		"parent": "PANNED-PEANUT-RAINBOW",
+		"base": 1.0,
+		"version": 1,
+		"active": true,
+		"parts": [
+			{
+				"code": "ROAST-PEANUT",
+				"qty": 0.3,
+				"unit": "kg",
+				"scrap": 0
+			},
+			{
+				"code": "RM-COAT-1001",
+				"qty": 0.4,
+				"unit": "kg",
+				"scrap": 0
+			},
+			{
+				"code": "RM-SYRUP-SUGAR",
+				"qty": 0.26,
+				"unit": "kg",
+				"scrap": 0
+			},
+			{
+				"code": "RM-COLOR-RED",
+				"qty": 0.01,
+				"unit": "kg",
+				"scrap": 0
+			},
+			{
+				"code": "RM-COLOR-ORANGE",
+				"qty": 0.01,
+				"unit": "kg",
+				"scrap": 0
+			},
+			{
+				"code": "RM-COLOR-GREEN",
+				"qty": 0.01,
+				"unit": "kg",
+				"scrap": 0
+			},
+			{
+				"code": "RM-WAX",
+				"qty": 0.01,
+				"unit": "kg",
+				"scrap": 0
+			}
+		]
+	},
+	{
+		"parent": "DRAGEE-ALMOND",
+		"base": 1.0,
+		"version": 1,
+		"active": true,
+		"parts": [
+			{
+				"code": "ROAST-ALMOND",
+				"qty": 0.5,
+				"unit": "kg",
+				"scrap": 0
+			},
+			{
+				"code": "RM-SYRUP-SUGAR",
+				"qty": 0.47,
+				"unit": "kg",
+				"scrap": 0
+			},
+			{
+				"code": "RM-COLOR-RED",
+				"qty": 0.01,
+				"unit": "kg",
+				"scrap": 0
+			},
+			{
+				"code": "RM-WAX",
+				"qty": 0.02,
+				"unit": "kg",
+				"scrap": 0
+			}
+		]
+	},
+	{
+		"parent": "FG-4001",
+		"base": 3.6,
+		"version": 1,
+		"active": true,
+		"parts": [
+			{
+				"code": "PANNED-HAZEL-MILK",
+				"qty": 3.6,
+				"unit": "kg",
+				"scrap": 0
+			},
+			{
+				"code": "PK-FILM-4001",
+				"qty": 24,
+				"unit": "ea",
+				"scrap": 0
+			},
+			{
+				"code": "PK-BOX-4001",
+				"qty": 1,
+				"unit": "ea",
+				"scrap": 0
+			},
+			{
+				"code": "PK-LABEL-4001",
+				"qty": 1,
+				"unit": "ea",
+				"scrap": 0
+			},
+			{
+				"code": "PK-PALLET",
+				"qty": 0.125,
+				"unit": "ea",
+				"scrap": 0
+			}
+		]
+	},
+	{
+		"parent": "FG-4002",
+		"base": 3.6,
+		"version": 1,
+		"active": true,
+		"parts": [
+			{
+				"code": "PANNED-ALMOND-DARK",
+				"qty": 3.6,
+				"unit": "kg",
+				"scrap": 0
+			},
+			{
+				"code": "PK-FILM-4002",
+				"qty": 24,
+				"unit": "ea",
+				"scrap": 0
+			},
+			{
+				"code": "PK-BOX-4002",
+				"qty": 1,
+				"unit": "ea",
+				"scrap": 0
+			},
+			{
+				"code": "PK-LABEL-4002",
+				"qty": 1,
+				"unit": "ea",
+				"scrap": 0
+			},
+			{
+				"code": "PK-PALLET",
+				"qty": 0.125,
+				"unit": "ea",
+				"scrap": 0
+			}
+		]
+	},
+	{
+		"parent": "FG-4003",
+		"base": 4.0,
+		"version": 1,
+		"active": true,
+		"parts": [
+			{
+				"code": "PANNED-PEANUT-RAINBOW",
+				"qty": 4.0,
+				"unit": "kg",
+				"scrap": 0
+			},
+			{
+				"code": "PK-FILM-4003",
+				"qty": 20,
+				"unit": "ea",
+				"scrap": 0
+			},
+			{
+				"code": "PK-BOX-4003",
+				"qty": 1,
+				"unit": "ea",
+				"scrap": 0
+			},
+			{
+				"code": "PK-LABEL-4003",
+				"qty": 1,
+				"unit": "ea",
+				"scrap": 0
+			},
+			{
+				"code": "PK-PALLET",
+				"qty": 0.125,
+				"unit": "ea",
+				"scrap": 0
+			}
+		]
+	},
+	{
+		"parent": "FG-4004",
+		"base": 4.0,
+		"version": 1,
+		"active": true,
+		"parts": [
+			{
+				"code": "DRAGEE-ALMOND",
+				"qty": 4.0,
+				"unit": "kg",
+				"scrap": 0
+			},
+			{
+				"code": "PK-FILM-4004",
+				"qty": 20,
+				"unit": "ea",
+				"scrap": 0
+			},
+			{
+				"code": "PK-BOX-4004",
+				"qty": 1,
+				"unit": "ea",
+				"scrap": 0
+			},
+			{
+				"code": "PK-LABEL-4004",
+				"qty": 1,
+				"unit": "ea",
+				"scrap": 0
+			},
+			{
+				"code": "PK-PALLET",
+				"qty": 0.125,
+				"unit": "ea",
+				"scrap": 0
+			}
+		]
 	}
 ]

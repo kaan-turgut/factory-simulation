@@ -13,6 +13,7 @@ const Industrial = preload("res://world/industrial_models.gd")
 const Hall = preload("res://world/hall_models.gd")
 const LineModels = preload("res://world/line_models.gd")
 const GumModels = preload("res://world/gum_models.gd")
+const NutModels = preload("res://world/nut_models.gd")
 const Site = preload("res://world/site_models.gd")
 const Grounds = preload("res://world/grounds_models.gd")
 const DayNight = preload("res://world/day_night.gd")
@@ -43,11 +44,17 @@ const CELL_ART := {
 	&"GumPan02": ["Coating Pan 02", Color("#5f86c4")],
 	&"GumPan03": ["Coating Pan 03", Color("#5f86c4")],
 	&"WalletPacker": ["Wallet Packer 01", Color("#2f9e8f")],
-	&"BottleFiller": ["Bottle Filler 01", Color("#3a8fd0")]
+	&"BottleFiller": ["Bottle Filler 01", Color("#3a8fd0")],
+	&"NutRoaster": ["Nut Roaster 01", Color("#a5432f")],
+	&"PouchPacker": ["Pouch Packer 01", Color("#1f5a45")]
 }
 const GUM_CELLS := [&"GumMixer", &"GumSheeter", &"FruitFormer", &"GumConditioner", &"GumPan01", &"GumPan02",
 	&"GumPan03", &"WalletPacker", &"BottleFiller"]
-const PACKING_CELLS := [&"Packer02", &"WalletPacker", &"BottleFiller"]
+const PACKING_CELLS := [&"Packer02", &"WalletPacker", &"BottleFiller", &"PouchPacker"]
+## Cells whose order colours their totes, pans or pieces.
+const TINTED_CELLS := GUM_CELLS + [&"NutRoaster"]
+## Outfeed tables that do not sit behind the machine: centre of the table top.
+const TRAYS := {&"NutRoaster": Vector3(1.15, 0.77, -1.92), &"PouchPacker": Vector3(0.45, 0.95, -1.5)}
 
 var layout: Layout
 var _draw := Primitives.new()
@@ -62,6 +69,11 @@ var _slot_tints: Dictionary[StringName, StandardMaterial3D] = {}
 var _gum_supplies: Array[Node3D] = []
 var _syrup_totes: Array[Node3D] = []
 var _gum_cartons: Array[Node3D] = []
+var _nuts := NutModels.new(_industrial)
+var _roaster: NutModels.RoasterModel
+var _pouch_packer: NutModels.PackerModel
+var _nut_supplies: Array[Node3D] = []
+var _pouch_supplies: Array[Node3D] = []
 var _equipment: Dictionary[StringName, Equipment] = {}
 var _logistics: Logistics
 var _staged: Array[Stock.PalletView] = []
@@ -119,6 +131,10 @@ func configure(floor_plan: Layout, erp_enabled: bool = false) -> void:
 	_gum_supplies.clear()
 	_syrup_totes.clear()
 	_gum_cartons.clear()
+	_roaster = null
+	_pouch_packer = null
+	_nut_supplies.clear()
+	_pouch_supplies.clear()
 	layout = floor_plan
 	for child in get_children():
 		remove_child(child)
@@ -902,7 +918,7 @@ func _sfg_holder(kind: String, parent: Node3D, mesh: ArrayMesh, spots: Array[Vec
 
 ## Kind of semi-finished stock by material code, for the holders it fills.
 static func sfg_kind(code: String) -> String:
-	for prefix in ["MASS-", "CORE-", "COND-", "PELLET-", "FRUIT-"]:
+	for prefix in ["MASS-", "CORE-", "COND-", "PELLET-", "FRUIT-", "ROAST-", "PANNED-", "DRAGEE-"]:
 		if code.begins_with(prefix):
 			return "gum"
 	if code.begins_with("CREAM-"):
@@ -958,6 +974,35 @@ func _build_cell(id: StringName) -> void:
 			# The shared syrup station between the pans: coating syrup in IBC totes.
 			for side: float in [-1.0, 1.0]:
 				_syrup_totes.append(_gum.ibc(node, Vector3(side * 3.0, 0, -0.9), Color("#d9b46a") if side < 0 else Color("#cfe3f0")))
+	elif id == &"NutRoaster":
+		_roaster = _nuts.build_roaster(node, art[1])
+		node.offset_readout(Vector3(0, 2.0, 0))
+		# Jute sacks of kernels staged on a pallet beside the tipping station.
+		var stack := _pivot(node, Vector3(2.85, 0, 0.15))
+		_stock.pallet_deck(stack, Vector3.ZERO, Vector2(1.1, 0.9), 0.14)
+		var jute: StandardMaterial3D
+		for index in 6:
+			var bag := _stock.sack(stack, Vector3(0, 0.28 + floorf(index / 2.0) * 0.22, (index % 2 - 0.5) * 0.44), 0.72)
+			var body := bag.get_child(0) as MeshInstance3D
+			if jute == null:
+				jute = body.material_override.duplicate()
+				jute.albedo_color = Color("#c9a56f")
+			body.material_override = jute
+			_nut_supplies.append(bag)
+	elif id == &"PouchPacker":
+		_pouch_packer = _nuts.build_packer(node, art[1])
+		node.offset_readout(Vector3(0, 2.4, 0))
+		# Printed film rolls and flat cartons staged for the packer.
+		var stack := _pivot(node, Vector3(2.45, 0, 1.3))
+		_stock.pallet_deck(stack, Vector3.ZERO, Vector2(1.0, 1.0), 0.14)
+		for index in 4:
+			var roll := _pivot(stack, Vector3((index % 2 - 0.5) * 0.46, 0.31 + floorf(index / 2.0) * 0.32, 0))
+			_industrial.cylinder(roll, Vector3.ZERO, 0.15, 0.42, _pouch_packer.film, Industrial.Z, 20)
+			_industrial.cylinder(roll, Vector3.ZERO, 0.045, 0.43, _industrial.chrome, Industrial.Z, 10)
+			_pouch_supplies.append(roll)
+		var flat := _pivot(stack, Vector3(0, 0.8, 0))
+		_stock.carton(flat, Vector3.ZERO, Vector3(0.9, 0.16, 0.8))
+		_pouch_supplies.append(flat)
 	else:
 		var model := Processing.new(_industrial, node, id, size.x - 0.30, art[1])
 		_processing_models[id] = model
@@ -977,24 +1022,25 @@ func _build_cell(id: StringName) -> void:
 			for index in 6:
 				_stock.carton(stack, Vector3(-0.3 + (index % 2) * 0.6, 0.31 + floorf(index / 2.0) * 0.34, 0), Vector3(0.56, 0.32, 0.9))
 			_gum_cartons.append(stack)
-	var tray_z := 1.78 if id in [&"CreamMixer", &"GumMixer"] else 1.50
-	var tray_y := 0.77 if id in [&"CreamMixer", &"GumMixer"] else 0.95
+	var tray: Vector3 = TRAYS.get(id, Vector3(0, 0.77 if id in [&"CreamMixer", &"GumMixer"] else 0.95,
+		1.78 if id in [&"CreamMixer", &"GumMixer"] else 1.50))
+	var tray_y := tray.y
 	# Stainless outfeed table with raised lips.
 	var k := _industrial
-	k.box(node, Vector3(0, tray_y - 0.02, tray_z), Vector3(2.03, 0.04, 0.66), k.stainless)
+	k.box(node, Vector3(tray.x, tray_y - 0.02, tray.z), Vector3(2.03, 0.04, 0.66), k.stainless)
 	for z: float in [-0.32, 0.32]:
-		k.box(node, Vector3(0, tray_y + 0.02, tray_z + z), Vector3(2.03, 0.05, 0.02), k.polished)
+		k.box(node, Vector3(tray.x, tray_y + 0.02, tray.z + z), Vector3(2.03, 0.05, 0.02), k.polished)
 	for x: float in [-0.95, 0.95]:
 		for z: float in [-0.26, 0.26]:
-			k.leg(node, Vector3(x, 0, tray_z + z), tray_y - 0.04)
-	k.box(node, Vector3(0, 0.25, tray_z), Vector3(1.9, 0.02, 0.5), k.stainless_dark)
+			k.leg(node, Vector3(tray.x + x, 0, tray.z + z), tray_y - 0.04)
+	k.box(node, Vector3(tray.x, 0.25, tray.z), Vector3(1.9, 0.02, 0.5), k.stainless_dark)
 	for index in 4:
-		var at := Vector3(-0.66 + index * 0.44, tray_y + 0.003, tray_z)
+		var at := Vector3(tray.x - 0.66 + index * 0.44, tray_y + 0.003, tray.z)
 		if id in PACKING_CELLS:
 			var box := _pivot(node, at)
 			_stock.carton(box, Vector3.UP * 0.10, Vector3(0.37, 0.20, 0.42))
 			node.inventory_slots.append(box)
-		elif id in GUM_CELLS:
+		elif id in TINTED_CELLS:
 			node.inventory_slots.append(_gum_tote(id, node, at))
 		else:
 			var tint := Stock.CHOCOLATE if id == &"CoolingTunnel" else Stock.COOKED
@@ -1020,22 +1066,34 @@ func _refresh_cells(line: Line) -> void:
 	_show_staged(_gum_supplies, line, "GUM-IN", 10.0)
 	_show_staged(_syrup_totes, line, "GUM-PAN-IN", 20.0)
 	_show_staged(_gum_cartons, line, "GUM-PACK-IN", 1.0)
+	_show_staged(_nut_supplies, line, "NUT-IN", 40.0)
+	_show_staged(_pouch_supplies, line, "NUT-PACK-IN", 1.0)
 	for id: StringName in _tunnel_marks:
 		var tunnel := line.active_cell(id)
 		var marks: Array = _tunnel_marks[id]
 		for index in marks.size():
 			marks[index].visible = tunnel != null and index < ceili(tunnel.inside / tunnel.standard.internal_kg * marks.size())
-	for id: StringName in GUM_CELLS:
+	for id: StringName in TINTED_CELLS + [&"PouchPacker"]:
 		var order := line.order_at(id)
 		if order.is_empty() or not _equipment.has(id):
 			continue
 		var spec: Dictionary = order.recipe.spec
 		var product := Color(spec.get("coating_color", "#e7e2d2"))
 		var package := Color(spec.get("package_color", spec.get("coating_color", "#e7e2d2")))
+		var pieces := NutModels.pieces_for(order.code, product)
 		if _processing_models.has(id):
 			_processing_models[id].tint(product, package)
 		if _pans.has(id):
 			_pans[id].tint(product)
+			if pieces.is_empty():
+				_pans[id].use_pieces(null, [])
+			else:
+				_pans[id].use_pieces(_nuts.piece_mesh(pieces[0]), pieces[1], _nuts.pieces_material())
+		if id == &"NutRoaster" and _roaster != null and not pieces.is_empty():
+			_roaster.show_kernels(pieces[0], product, _nuts.piece_mesh(pieces[0]))
+		if id == &"PouchPacker" and _pouch_packer != null:
+			_nuts.show_product(_pouch_packer, order.code, spec.get("packaging_format", "stand_pouch"), package)
+			continue
 		if id == &"GumMixer" and _gum_mixer != null:
 			_gum_mixer.tint(product)
 		if _slot_tints.has(id) and _slot_tints[id].albedo_color != product:
@@ -1094,6 +1152,12 @@ func _animate_cells(line: Line, delta: float) -> void:
 	for id: StringName in _pans:
 		var pan := line.active_cell(id)
 		_pans[id].animate(pan != null and pan.remaining > 0.0, step)
+	if _roaster != null:
+		var roast := line.active_cell(&"NutRoaster")
+		_roaster.animate(roast != null and roast.remaining > 0.0, roast != null and roast.output.quantity > Line.EPSILON, step)
+	if _pouch_packer != null:
+		var packing := line.active_cell(&"PouchPacker")
+		_pouch_packer.animate(packing != null and packing.machine.state == Line.Machine.State.RUNNING, step)
 	for id: StringName in _tunnel_marks:
 		var tunnel := line.active_cell(id)
 		if tunnel == null or tunnel.cohorts.is_empty():
@@ -1155,6 +1219,13 @@ static func _raw_load(code: String) -> Array:
 		return ["case", Color("#3f74a8"), 0.85]
 	if code.begins_with("RM-COAT-"):
 		return ["case", Color("#8a5c40"), 0.95]
+	if code.begins_with("RM-NUT-"):
+		# Kernels arrive in 50 kg jute sacks.
+		return ["sack", Color("#c9a56f"), 1.0]
+	if code == "RM-GLAZE":
+		return ["case", Color("#d9b46a"), 0.9]
+	if code.begins_with("PK-FILM-"):
+		return ["case", Color("#c7d2d6"), 0.9]
 	if code.begins_with("PK-WRAP") or code in ["PK-WALLET", "PK-POUCH-KIDS"]:
 		return ["case", Color("#d4dadd"), 1.0]
 	if code == "PK-BOTTLE":

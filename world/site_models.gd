@@ -262,7 +262,9 @@ func _department_signs() -> void:
 	var groups := {
 		"WAFER LINE": [&"Oven", &"Oven02", &"Coater", &"Coater02", &"CreamMixer", &"Spreader", &"Cutter", &"CoolingTunnel"],
 		"PACKAGING": [&"Packer", &"Packer02", &"WalletPacker", &"BottleFiller", &"Palletizer"],
-		"CHEWING GUM": [&"GumMixer", &"GumSheeter", &"FruitFormer", &"GumConditioner", &"GumPan01", &"GumPan02", &"GumPan03"],
+		"CHEWING GUM & PANNING": [&"GumMixer", &"GumSheeter", &"FruitFormer", &"GumConditioner", &"GumPan01", &"GumPan02", &"GumPan03"],
+		"NUT ROASTING": [&"NutRoaster"],
+		"NUT PACKING": [&"PouchPacker"],
 	}
 	var board := _kit.paint(Color("#22313b"))
 	for title: String in groups:

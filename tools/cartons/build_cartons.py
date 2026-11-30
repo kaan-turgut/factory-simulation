@@ -504,6 +504,89 @@ def fruity(c, p, name, flavour, icon, rng):
     info_strip(c, p, dark(col, 0.1), dark(col, 0.6), p["code"])
 
 
+def panned_piece(c, cx, cy, r, col, almond=False):
+    """A glossy panned nut or dragee seen from above."""
+    rx, ry = (r * 1.35, r * 0.85) if almond else (r, r * 0.95)
+    c.ellipse(cx, cy + r * 0.08, rx, ry, dark(col, 0.25))
+    c.ellipse(cx, cy, rx * 0.94, ry * 0.92, col)
+    c.ellipse(cx - rx * 0.3, cy - ry * 0.4, rx * 0.3, ry * 0.17, light(col, 0.55))
+
+
+def piece_pile(c, x0, y0, x1, y1, colours, rng, r, almond=False, count=22):
+    for _ in range(count):
+        x = rng.uniform(x0 + r, x1 - r)
+        y = y1 - r - (rng.random() ** 1.6) * (y1 - y0 - 2 * r)
+        panned_piece(c, x, y, r * rng.uniform(0.85, 1.1), rng.choice(colours), almond)
+
+
+def piece_trio(c, cx, cy, r, colours, almond):
+    for (dx, dy), col in zip(((-0.42, 0.18), (0.42, 0.22), (0.0, -0.3)), colours):
+        panned_piece(c, cx + dx * r, cy + dy * r, r * 0.42, col, almond)
+
+
+def golden_grove(c, p, name, flavour, icon, rng):
+    col = hexc(p["package_color"])
+    coat = hexc(p["coating_color"])
+    gold = (212, 170, 78)
+    kraft_panel(c, dark(col, 0.1))
+    for k in range(-10, 30):
+        c.line([(k * 40, 0), (k * 40 + 300, c.h)], light(col, 0.05), 2)
+    c.rect(16, 16, c.w - 16, c.h - 102, None, outline=gold, width=4)
+    c.text(250, 120, "Golden Grove", font("Lobster-Regular.ttf", 80), gold, shadow=(3, 4, dark(col, 0.5)))
+    c.line([(80, 178), (420, 178)], gold, 3)
+    c.text(250, 214, "PANNED " + flavour.upper(), c.fit("PANNED " + flavour.upper(), "Oswald[wght].ttf", 40, 440, 700),
+        (250, 244, 228))
+    c.text(250, 268, "Roasted in-house · glazed by hand", font("Oswald[wght].ttf", 22, 400), light(gold, 0.35))
+    c.ellipse(760, 200, 190, 128, gold)
+    c.ellipse(760, 200, 180, 118, (238, 230, 214))
+    piece_pile(c, 600, 100, 920, 310, [coat, light(coat, 0.07), dark(coat, 0.08)], rng, 30, "Almond" in flavour, 18)
+    icon(c, 960, 330, 46)
+    info_strip(c, p, gold, dark(col, 0.4), p["code"])
+
+
+def rainbow_rollers(c, p, name, flavour, icon, rng):
+    col = hexc(p["package_color"])
+    candy = [(226, 58, 52), (245, 140, 40), (250, 206, 60), (70, 170, 80), (50, 120, 205), (150, 80, 170)]
+    kraft_panel(c, col)
+    cx, cy = 760, 360
+    for k in range(24):
+        a0 = k / 24 * math.tau
+        a1 = a0 + math.tau / 48
+        c.poly([(cx, cy), (cx + math.cos(a0) * 900, cy + math.sin(a0) * 900), (cx + math.cos(a1) * 900, cy + math.sin(a1) * 900)],
+            light(col, 0.2))
+    f = font("Fredoka[wdth,wght].ttf", 96, 700)
+    x = 60
+    for k, ch in enumerate("Rainbow"):
+        w = c.d.textlength(ch, font=f) / S
+        c.text(x + w / 2, 110 + math.sin(k * 0.9) * 8, ch, f, (255, 255, 255), stroke=12, stroke_fill=(40, 52, 120))
+        c.text(x + w / 2, 110 + math.sin(k * 0.9) * 8, ch, f, candy[k % len(candy)])
+        x += w
+    c.rect(60, 172, 440, 246, (40, 52, 120), radius=16)
+    c.text(250, 210, "ROLLERS", font("BebasNeue-Regular.ttf", 80), (255, 255, 255))
+    c.text(250, 290, "Candy-coated chocolate peanuts", c.fit("Candy-coated chocolate peanuts", "Fredoka[wdth,wght].ttf", 30, 460, 600),
+        (40, 52, 120))
+    piece_pile(c, 520, 130, 1000, 380, candy, rng, 30, False, 34)
+    info_strip(c, p, (40, 52, 120), (40, 52, 120), p["code"])
+
+
+def confetti(c, p, name, flavour, icon, rng):
+    col = hexc(p["package_color"])
+    gold = (212, 170, 78)
+    pastel = [(246, 206, 220), (204, 236, 214), (220, 208, 240), (252, 240, 190), (250, 250, 246), (200, 226, 246)]
+    kraft_panel(c, light(col, 0.5))
+    for y in range(20, int(c.h) - 100, 34):
+        for x in range(16 + (y // 34) % 2 * 17, int(c.w), 34):
+            c.ellipse(x, y, 4, 4, light(col, 0.72))
+    c.poly([(0, 300), (c.w, 200), (c.w, 250), (0, 350)], gold)
+    c.text(260, 130, "Confetti", font("Lobster-Regular.ttf", 110), (255, 255, 255), stroke=6, stroke_fill=dark(col, 0.25),
+        shadow=(3, 4, dark(col, 0.35)))
+    c.text(260, 226, "PASTEL SUGARED ALMONDS", c.fit("PASTEL SUGARED ALMONDS", "Oswald[wght].ttf", 34, 440, 700), dark(col, 0.45))
+    c.ellipse(770, 190, 200, 130, gold)
+    c.ellipse(770, 190, 190, 120, (252, 250, 246))
+    piece_pile(c, 600, 90, 940, 300, pastel, rng, 28, True, 18)
+    info_strip(c, p, gold, dark(col, 0.45), p["code"])
+
+
 # code: (brand, flavour, front icon, end icon, top mark)
 PRODUCTS = {
     "FG-1001": (crispella, "Classic Milk", lambda c, x, y, r: milk_splash(c, x, y, r), "CRISPELLA"),
@@ -523,6 +606,12 @@ PRODUCTS = {
     "FG-3005": (fruity, "Strawberry", lambda c, x, y, r: strawberry(c, x, y, r * 0.8, True), "FRUITY FRIENDS"),
     "FG-3006": (fruity, "Orange", lambda c, x, y, r: orange(c, x, y, r * 0.8, True), "FRUITY FRIENDS"),
     "FG-3007": (fruity, "Green Apple", lambda c, x, y, r: apple(c, x, y, r * 0.8, True), "FRUITY FRIENDS"),
+    "FG-4001": (golden_grove, "Milk Chocolate Hazelnuts", lambda c, x, y, r: hazelnut(c, x, y, r * 0.85), "GOLDEN GROVE"),
+    "FG-4002": (golden_grove, "Dark Chocolate Almonds", lambda c, x, y, r: cocoa_bean(c, x, y, r), "GOLDEN GROVE"),
+    "FG-4003": (rainbow_rollers, "Chocolate Peanuts", lambda c, x, y, r: piece_trio(c, x, y, r,
+        [(226, 58, 52), (50, 120, 205), (250, 206, 60)], False), "RAINBOW ROLLERS"),
+    "FG-4004": (confetti, "Sugared Almonds", lambda c, x, y, r: piece_trio(c, x, y, r,
+        [(246, 206, 220), (204, 236, 214), (220, 208, 240)], True), "CONFETTI"),
 }
 
 

@@ -33,7 +33,8 @@ const LINKS := {
 
 const LINKED_GROUPS := [[&"Extruder", &"Hopper"], [&"Packer", &"PackagingWIP", &"Palletizer"]]
 const SUPPLY_STATIONS := {"COAT-IN": &"Coater", "COAT-IN-02": &"Coater02", "PACK-IN": &"Packer", "CREAM-IN": &"CreamMixer", "PACK-IN-02": &"Packer02",
-	"GUM-IN": &"GumMixer", "GUM-PAN-IN": &"GumPan02", "GUM-PACK-IN": &"WalletPacker"}
+	"GUM-IN": &"GumMixer", "GUM-PAN-IN": &"GumPan02", "GUM-PACK-IN": &"WalletPacker",
+	"NUT-IN": &"NutRoaster", "NUT-PACK-IN": &"PouchPacker"}
 ## Supply locations used by several neighbouring stations. Deliveries go to the station
 ## named in SUPPLY_STATIONS; the others draw from the same staged stock.
 const SHARED_SUPPLY := {"GUM-PAN-IN": [&"GumPan01", &"GumPan02", &"GumPan03"], "GUM-PACK-IN": [&"WalletPacker", &"BottleFiller"]}
@@ -653,17 +654,43 @@ func fit_appended() -> String:
 	if problem.is_empty() or group.is_empty():
 		return problem
 	var originals := {}
-	var bounds := Rect2i()
 	for id: StringName in group:
+		originals[id] = objects[id]
+	if _shift_clear(group, true):
+		return ""
+	# Families added at different times sit apart: move each cluster of neighbouring new
+	# equipment on its own, first clear of everything else, then until the plan validates.
+	var clusters := _clusters(group)
+	for cluster: Array in clusters:
+		if cluster.any(func(id: StringName) -> bool: return not _validate_footprint(objects[id], objects).is_empty()):
+			_shift_clear(cluster, false)
+	if validate().is_empty():
+		return ""
+	for cluster: Array in clusters:
+		if _shift_clear(cluster, true):
+			return ""
+	for id: StringName in group:
+		objects[id] = originals[id]
+	invalidate_routes()
+	return problem
+
+
+## Moves `ids` together to the nearest offset (starting with none) where their footprints are
+## clear of all other equipment and, when `validated`, the whole plan validates.
+## Leaves them in place and returns false when no such offset exists.
+func _shift_clear(ids: Array, validated: bool) -> bool:
+	var originals := {}
+	var bounds := Rect2i()
+	for id: StringName in ids:
 		originals[id] = objects[id]
 		var area: Rect2i = objects[id].required_area()
 		bounds = area if bounds.size == Vector2i.ZERO else bounds.merge(area)
 	var others: Array[Rect2i] = []
 	for item: Placement in objects.values():
-		if item.id not in group and is_zero_approx(item.elevation) and item.kind != &"parking":
+		if item.id not in ids and is_zero_approx(item.elevation) and item.kind != &"parking":
 			others.append(item.required_area())
 	var room := Rect2i(Vector2i.ZERO, grid.size)
-	for radius in range(1, maxi(grid.size.x, grid.size.y)):
+	for radius in range(0 if not validated else 1, maxi(grid.size.x, grid.size.y)):
 		for dy in range(-radius, radius + 1):
 			for dx in range(-radius, radius + 1):
 				if maxi(absi(dx), absi(dy)) != radius:
@@ -671,16 +698,30 @@ func fit_appended() -> String:
 				var shifted := Rect2i(bounds.position + Vector2i(dx, dy), bounds.size)
 				if not room.encloses(shifted) or others.any(func(area: Rect2i) -> bool: return area.intersects(shifted)):
 					continue
-				for id: StringName in group:
+				for id: StringName in ids:
 					var item: Placement = originals[id]
 					objects[id] = item.at(item.cell + Vector2i(dx, dy), item.turns)
 				invalidate_routes()
-				if validate().is_empty():
-					return ""
-	for id: StringName in group:
+				if not validated or validate().is_empty():
+					return true
+	for id: StringName in ids:
 		objects[id] = originals[id]
 	invalidate_routes()
-	return problem
+	return false
+
+
+## Groups equipment whose footprints lie within a few cells of each other.
+func _clusters(ids: Array) -> Array:
+	var clusters: Array = []
+	for id: StringName in ids:
+		var area: Rect2i = objects[id].required_area().grow(4)
+		var joined: Array = [id]
+		for cluster: Array in clusters.duplicate():
+			if cluster.any(func(other: StringName) -> bool: return objects[other].required_area().intersects(area)):
+				joined.append_array(cluster)
+				clusters.erase(cluster)
+		clusters.append(joined)
+	return clusters
 
 
 func validate() -> String:

@@ -29,6 +29,8 @@ const STATIONS := {
 	&"GumPan03": ["Coating Pan 03", "BATCH PAN COATING", []],
 	&"WalletPacker": ["Wallet Packer 01", "BLISTER WALLET LINE", []],
 	&"BottleFiller": ["Bottle Filler 01", "BOTTLE LINE", []],
+	&"NutRoaster": ["Nut Roaster 01", "BATCH PROCESS  ·  DRUM ROASTER", []],
+	&"PouchPacker": ["Pouch Packer 01", "MULTIHEAD WEIGHER  ·  VFFS", []],
 	&"RawWarehouse": ["Raw material warehouse", "ERP  ·  RM-WH", []],
 	&"SFGWarehouse": ["Semi-finished stock", "ERP  ·  SFG-WH", []],
 	&"Platform": ["Ingredient platform", "LAYOUT  ·  ELEVATED FLOOR", []],
@@ -207,7 +209,8 @@ func refresh(line: Line) -> void:
 		return
 	match _selection:
 		&"CreamMixer", &"Spreader", &"Cutter", &"CoolingTunnel", &"Packer02", &"GumMixer", &"GumSheeter", &"FruitFormer", \
-				&"GumConditioner", &"GumPan01", &"GumPan02", &"GumPan03", &"WalletPacker", &"BottleFiller":
+				&"GumConditioner", &"GumPan01", &"GumPan02", &"GumPan03", &"WalletPacker", &"BottleFiller", \
+				&"NutRoaster", &"PouchPacker":
 			var cell := line.active_cell(_selection)
 			_status(line.work_center_status(_selection), Palette.IDLE if cell == null else Palette.color(cell.machine.state))
 			_readout.text = "Awaiting order" if cell == null else "Output Staging   %s" % _stock(cell.output)

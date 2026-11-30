@@ -290,8 +290,8 @@ func _expanded_scene() -> void:
 	factory.terminal.open(4)
 	factory.terminal._example_demands()
 	factory.terminal._example_demands()
-	_check(factory.line.erp.demands.size() == 6 and factory.terminal.plan.summary.make > 0,
-		"Examples add three wafer and three gum demands and rerun MRP without duplicates")
+	_check(factory.line.erp.demands.size() == 9 and factory.terminal.plan.summary.make > 0,
+		"Examples add three wafer, three gum and three nut demands and rerun MRP without duplicates")
 	var terminal = factory.terminal
 	_check(terminal._table.columns == 9 and terminal._rows.has("BAKED-01"), "MRP opens on the material coverage list")
 	terminal._rows["BAKED-01"].select(0)

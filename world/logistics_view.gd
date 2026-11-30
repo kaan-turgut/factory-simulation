@@ -26,6 +26,10 @@ const MAX_STRIDE_RATE := 2.2
 ## Centre of a carried sack in the worker's frame, and its size. The sack rides on the spine bone.
 const CARRY_ANCHOR := Vector3(0, 1.27, 0.33)
 const CARRIED_SACK_SCALE := 0.55
+## Wafer trays carried at the SFG store: held in front of the chest, stacked one on the other.
+const TRAY_ANCHOR := Vector3(0, 1.08, 0.36)
+const TRAY_SIZE := Vector3(0.42, 0.1, 0.56)
+const TRAY_PITCH := 0.11
 ## The cart handle sits at the worker's own position, so the model steps back to hold it.
 const CART_STAND_BACK := -0.33
 const JACK_STAND_BACK := -0.61
@@ -35,6 +39,8 @@ class CrewModel:
 	var body: Node3D
 	var player: AnimationPlayer
 	var sack: Node3D
+	var trays: Array[Node3D] = []
+	var tray_cart := &""
 	var clip := &""
 	var handler := false
 	var sit_drop := 0.0
@@ -100,7 +106,8 @@ func refresh(line: Line) -> void:
 		var cart := line.find_cart(id)
 		views[id].set_active(cart != null)
 		if cart != null:
-			views[id].fill_slots(cart.stock.occupancy())
+			var handled := _sfg_fill(line, cart)
+			views[id].fill_slots(cart.stock.occupancy() if handled < 0.0 else handled)
 			if line.erp == null:
 				continue
 			var material := cart.material
@@ -173,10 +180,29 @@ func animate(line: Line, delta: float) -> void:
 		_jack_handle.rotation.x = -0.35 + sin(t * 8.0) * 0.16 if unloading else -0.35
 	for cart in line.carts:
 		var view := views[cart.id]
+		var handled := _sfg_fill(line, cart, alpha)
+		if handled >= 0.0:
+			view.fill_slots(handled)
 		view.position = cart.previous_position.lerp(cart.position, alpha)
 		view.rotation.y = lerp_angle(view.rotation.y, cart.heading, turn)
 	_forklift.position = line.forklift.previous_position.lerp(line.forklift.position, alpha)
 	_forklift.rotation.y = lerp_angle(_forklift.rotation.y, line.forklift.heading, turn)
+
+
+## Fill a cart shows while a worker carries trays between it and the SFG store, or -1 when none is.
+## Trays come off (or go on) one trip at a time; the ledger still posts the whole load at the end.
+func _sfg_fill(line: Line, cart: Line.Cart, alpha: float = 0.0) -> float:
+	if line.erp == null or cart.owner.is_empty() or cart.stock.capacity <= 0.0:
+		return -1.0
+	var worker := line.find_operator(cart.owner)
+	if worker == null:
+		return -1.0
+	var pose := line.sfg_handling_pose(worker, alpha * Line.STEP_SECONDS)
+	if pose.is_empty():
+		return -1.0
+	var moved: float = pose.moved_kg
+	var kilograms := cart.stock.quantity + (moved if pose.loading else -moved)
+	return clampf(kilograms / cart.stock.capacity, 0.0, 1.0)
 
 
 ## The pallet jack goes with the handler while he works with it. With a desk in the raw warehouse
@@ -204,17 +230,38 @@ func _move_cage(handler: Operator, layout: Line.Layout, alpha: float) -> void:
 
 func _pose_worker(worker: Operator, alpha: float, turn: float, delta: float, line: Line) -> void:
 	var model := _crew[worker.id]
-	model.view.position = worker.previous_position.lerp(worker.position, alpha)
-	model.view.rotation.y = lerp_angle(model.view.rotation.y, worker.heading, turn)
+	var handling := worker.state in [Operator.State.LOADING, Operator.State.UNLOADING]
+	# At the SFG store the worker replays the tray trips from the time left on the job.
+	var shuttle := line.sfg_handling_pose(worker, alpha * Line.STEP_SECONDS) if handling and line.erp != null else {}
 	var carrying := worker.cargo_kg > 0.0
 	# Ground speed in metres per simulated second, from the last fixed step.
 	var speed := worker.position.distance_to(worker.previous_position) / Line.STEP_SECONDS
+	var heading := worker.heading
+	if shuttle.is_empty():
+		model.view.position = worker.previous_position.lerp(worker.position, alpha)
+		if model.trays[0].visible:
+			_show_trays(model, 0, line, worker)
+	else:
+		model.view.position = shuttle.position
+		var ahead := line.sfg_handling_pose(worker, alpha * Line.STEP_SECONDS + 0.1)
+		if not ahead.is_empty():
+			speed = (ahead.position as Vector3).distance_to(shuttle.position) / 0.1
+		var face: Vector3 = shuttle.face - shuttle.position
+		if Vector2(face.x, face.z).length() > 0.05:
+			heading = atan2(face.x, face.z)
+		_show_trays(model, int(shuttle.in_hand), line, worker)
+	model.view.rotation.y = lerp_angle(model.view.rotation.y, heading, turn)
 	var moving := speed > 0.15
 	var pushing := worker.state in [Operator.State.PUSHING, Operator.State.MOVING_PALLET_JACK]
-	var handling := worker.state in [Operator.State.LOADING, Operator.State.UNLOADING]
 	var clip := &"Idle"
 	var seated := model.handler and _at_desk(worker, line.layout, moving)
-	if seated:
+	if not shuttle.is_empty():
+		match shuttle.kind:
+			"walk": clip = &"Walk" if moving else &"Idle"
+			"carry": clip = &"Carry" if moving else &"Carry_Idle"
+			"check": clip = &"Interact"
+			_: clip = &"PickUp_Table"
+	elif seated:
 		clip = &"Sit"
 	elif pushing:
 		clip = &"Cart_Push" if moving else &"Idle"
@@ -237,7 +284,8 @@ func _pose_worker(worker: Operator, alpha: float, turn: float, delta: float, lin
 	if clip in [&"Walk", &"Carry", &"Cart_Push"]:
 		rate = clampf(speed * float(line.multiplier) / WALK_REFERENCE, MIN_STRIDE_RATE, MAX_STRIDE_RATE)
 	elif clip == &"PickUp_Table":
-		rate = 0.7
+		# One bend per pick or place at the SFG store; slower at machines where it loops.
+		rate = 1.2 if not shuttle.is_empty() else 0.7
 	model.player.speed_scale = rate
 	# A skeleton that is not moving costs nothing, so idle workers freeze once their pose has
 	# blended in, and everyone stops while the simulation is paused.
@@ -253,6 +301,23 @@ func _pose_worker(worker: Operator, alpha: float, turn: float, delta: float, lin
 	model.body.position.z = lerpf(model.body.position.z, stand_back, ease) if line.playing else stand_back
 	model.body.position.y = lerpf(model.body.position.y, drop, ease) if line.playing else drop
 	model.sack.visible = carrying
+
+
+## Shows `count` carried trays, dressed like the wafers on the worker's cart.
+func _show_trays(model: CrewModel, count: int, line: Line, worker: Operator) -> void:
+	for index in model.trays.size():
+		model.trays[index].visible = index < count
+	if count == 0:
+		return
+	var job = line.floor_assignments.get(worker.id)
+	if job == null or job.cart.id == model.tray_cart or not views.has(job.cart.id):
+		return
+	model.tray_cart = job.cart.id
+	var slot := views[job.cart.id].inventory_slots[0].get_child(0) as MeshInstance3D
+	for tray in model.trays:
+		var sheets := tray.get_child(1) as MeshInstance3D
+		sheets.mesh = slot.mesh
+		sheets.material_override = slot.material_override
 
 
 func _view(id: StringName, size: Vector3, tint: Color, offset: Vector3 = Vector3.ZERO) -> Equipment:
@@ -282,6 +347,7 @@ func _build_worker(id: StringName, platform: bool, handler: bool = false) -> voi
 	model.body.add_child(rig)
 	model.player = _find_node(rig, "AnimationPlayer") as AnimationPlayer
 	model.player.get_animation(&"PickUp_Table").loop_mode = Animation.LOOP_LINEAR
+	model.player.get_animation(&"Interact").loop_mode = Animation.LOOP_LINEAR
 	var skeleton := _find_node(rig, "Skeleton3D") as Skeleton3D
 	if handler:
 		model.sit_drop = _add_sit_clip(model.player, skeleton, rig)
@@ -297,6 +363,21 @@ func _build_worker(id: StringName, platform: bool, handler: bool = false) -> voi
 	var placement := rest.affine_inverse() * Transform3D(Basis(), CARRY_ANCHOR)
 	model.sack.transform = Transform3D(placement.basis * Basis.from_scale(Vector3.ONE * CARRIED_SACK_SCALE), placement.origin)
 	model.sack.hide()
+	# Wafer trays for the SFG store: a stainless tray with a stack of sheets, two high at most.
+	var hold := rest.affine_inverse() * Transform3D(Basis(), TRAY_ANCHOR)
+	for index in Line.SFG_TRAYS_PER_TRIP:
+		var tray := Node3D.new()
+		attachment.add_child(tray)
+		tray.transform = Transform3D(hold.basis, hold.origin + hold.basis * Vector3(0, index * TRAY_PITCH, 0))
+		_kit.box(tray, Vector3(0, 0.008, 0), Vector3(TRAY_SIZE.x + 0.04, 0.016, TRAY_SIZE.z + 0.04), _kit.stainless)
+		var sheets := MeshInstance3D.new()
+		sheets.position.y = 0.016
+		# The cart's wafer mesh is 0.42 x 0.22 x 1.02 m; scale it to a hand-carried tray.
+		sheets.scale = Vector3(TRAY_SIZE.x / 0.42, TRAY_SIZE.y / 0.22, TRAY_SIZE.z / 1.02)
+		sheets.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		tray.add_child(sheets)
+		tray.hide()
+		model.trays.append(tray)
 	model.player.play(&"Idle")
 	# Pose the skeleton at once: instances load paused, and a paused player never runs a frame,
 	# which would leave the worker in the model's T-shaped rest pose.

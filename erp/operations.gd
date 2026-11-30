@@ -7,7 +7,7 @@ const Operator = preload("res://simulation/operator.gd")
 const Storage = preload("res://simulation/storage.gd")
 const EPS := Storage.MASS_EPSILON
 const RAW_LOCATIONS := ["CREAM-IN", "PACK-IN-02", "RM-WH", "RM-STAGE", "COAT-IN", "COAT-IN-02", "PACK-IN", "TRANSIT",
-	"GUM-IN", "GUM-PAN-IN", "GUM-PACK-IN"]
+	"GUM-IN", "GUM-PAN-IN", "GUM-PACK-IN", "NUT-IN", "NUT-PACK-IN"]
 const SFG_LOCATIONS := ["SFG-WH", "SFG-DECK"]
 const OPEN := ["Created", "Released", "In Progress"]
 const LINE := "LINE-01"
@@ -255,7 +255,7 @@ func accessible(order: Dictionary, code: String) -> float:
 			locations = ["SFG-WH"]
 		"coat":
 			locations = ["SFG-WH"] if code == order.recipe.input else ["RM-WH", order.route.operations[0].supply_location]
-		"pack", "cream", "spread", "cut", "cool", "gum_mix", "gum_form", "gum_condition", "gum_coat":
+		"pack", "cream", "spread", "cut", "cool", "gum_mix", "gum_form", "gum_condition", "gum_coat", "nut_roast":
 			locations = ["SFG-WH"] if code in order.recipe.get("internals", [order.recipe.input]) else ["RM-WH", order.route.operations[0].supply_location]
 	var total := 0.0
 	for location in locations:

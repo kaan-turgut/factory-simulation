@@ -28,7 +28,7 @@ RM-WH capacity is counted in pallet positions (`storage_capacity.json`, 90 by de
 
 A due PO puts away what fits once per simulated second. The remainder stays on the PO as `at_dock`, `dock_seconds` counts the wait, and the PO stays `Partial` until the rest fits. MRP walks the dated rows of racked materials from current RM-WH stock, minus reservations not yet covered by staged stock, and raises `storage_full` on the first receipt that would exceed capacity. It also raises `at_dock` for waiting deliveries.
 
-The capacity comes from a full-rate day. Equal boxes per SKU within each family run at the family's pooled bottleneck: the cooling tunnel for wafers, about 2,670 boxes a day, and gum conditioning, about 4,040 boxes a day. Exploded to purchased materials and rounded to whole pallets per material, that needs about 82 positions. Opening stock uses 69.
+The capacity comes from a full-rate day. Equal boxes per SKU within each family run at the family's pooled bottleneck: the cooling tunnel for wafers, about 2,670 boxes a day, and gum conditioning, about 4,040 boxes a day. Exploded to purchased materials and rounded to whole pallets per material, that needs about 82 positions. The panned-nut family, at the pouch packer's 2,160 boxes a day, adds about 20 positions (kernels, glaze, film, cartons and more coating and syrup), so all three families at full rate need about 100; the 90 positions are deliberately kept, making the racks a planning constraint when nuts run alongside the other lines. Opening stock uses 81.
 
 ## Stage overlap
 
@@ -67,6 +67,16 @@ Supply locations can be shared. `Layout.SHARED_SUPPLY` lets the three pans draw 
 Equipment behind other rows reaches the cart aisle through `Layout._grid_approach`, an axis-aligned grid search. It runs only when the direct and single-detour approaches fail, so existing routes stay as they were.
 
 Saves made before a family existed gain its master data on load (`_add_new_master_data`): new rows are added, and capability lists only gain entries. Its new equipment is placed at its default cells, or `Layout.fit_appended` moves the whole new group to the nearest place where the plan validates.
+
+## Panned nuts and dragées
+
+Three stages: `nut_roast` → `gum_coat` → `pack`. `nut_roast` is a preparation stage (`Catalog.PREPARATION_STAGES`): the roaster is a batch cell that loads purchased kernels by cart from **NUT-IN**, like the gum mixer. Pan coating reuses the gum stage id `gum_coat` on purpose: the pans are one work center type with one operation, and the routing's operation type must equal the work center's. The pans gained the `Panned nuts` category and the four panned materials; their stage BOMs follow the pan rule (one semi-finished centre plus kilogram coating supplies). The Pouch Packer is a packaging cell with its own supply location, **NUT-PACK-IN**.
+
+Every nut material is in cleaning group `nuts`. `NUT-ALLERGEN` (from `nuts` to anything else, 1,200 s, any operation) makes nut-to-gum on a pan expensive while gum-to-nut stays a shell change, which gives the pan schedule a direction to prefer.
+
+`Layout.fit_appended` now moves appended equipment in clusters. A save made before the family gets both new machines; they sit far apart, so when the owner's floor occupies one default spot only that machine moves to the nearest place where the plan validates. The whole-group move is still tried first, so families that were added together (the gum hall) keep their arrangement.
+
+The roaster's docks are data offsets (`[-1.7, 0, -5.6]` and `[-0.3, 0, -5.6]`) so both carts fit in the 5 m gap between Coater 02 and the cooling tunnel and stay inside the aisle band the floor-plan test requires.
 
 ## Product standards and filled wafers
 

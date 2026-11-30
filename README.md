@@ -31,7 +31,7 @@ Zoom in on the cream spreader, wafer cutter, cooling tunnel, and packaging lines
 | Trackpad pinch or mouse wheel | Zoom over the factory view |
 | Right mouse drag | Orbit around the factory |
 | Middle mouse drag | Pan |
-| WASD or arrow keys | Move across the hall |
+| WASD or arrow keys | Move across the hall (hold Shift to move faster) |
 | Home view button or Home key | Restore the starting camera |
 | Space | Play or pause |
 | ERP laptop or E | Open ChocoERP |
@@ -94,7 +94,7 @@ For conversion, `layout.grid.to_world(Vector2(20.5, 14.5))` returns the center o
 - **Inventory.** The material handler brings purchased supplies by pallet jack from **RM-WH**. Prepared dough is received into **SFG-DECK**. Workers move wafers and cream through **SFG-WH** by cart. The inventory report also shows controlled **WIP**, the packaging bay, and **FG-WH**. Goods movements link stock issues and receipts to their orders.
 - **Raw-material warehouse capacity.** **RM-WH** has **90 pallet positions**: 5 high-bay racks × 3 bays × 3 storage levels × 2 pallets. Every racked material occupies whole positions, so a part-full pallet still blocks one. Pallet sizes are in the material master, for example 1,000 kg of flour or sugar, 750 kg of coating, 600 flat shipping cartons or 5,000 empty gum bottles. Water comes from a tank, empty pallets from the pallet store, and labels from shelving, so they don't use positions.
   - A delivery is put away when it arrives, as far as free positions allow. The rest waits at the dock, and the procurement list shows **At dock**. It is put away automatically once consumption frees space, and the waiting time is recorded on the PO.
-  - Running all lines flat out for 24 hours (three shifts) takes about 82 positions, one day of every racked material, so the racks hold roughly a day of production. The opening stock uses 69. Order too early or too much and trucks queue at the dock. Order too late and lines stop for material.
+  - Running the wafer and gum lines flat out for 24 hours (three shifts) takes about 82 positions, one day of every racked material, so the racks hold roughly a day of their production. The panned-nut line adds about 20 more (kernels, glaze, printed film and cartons), so a full-rate day of all three families no longer fits. The opening stock uses 81. Order too early or too much and trucks queue at the dock. Order too late and lines stop for material.
   - MRP flags requisitions and POs that will not fit when they arrive, and deliveries already waiting at the dock. The dashboard, inventory, procurement list and warehouse inspector show positions used. In 3D, the racks fill pallet by pallet: sack stacks for powders, wrapped cases for everything else.
 - **Late supplier deliveries.** Each new purchase order has a 25 % chance of arriving late. When the PO is created the simulation draws whether it will be late, how late, and when the supplier announces it. Lateness is normally distributed (mean 1, standard deviation 1, in lead times, floored at 0), so a late PO arrives at *created + (1 + lateness) × lead time*. The announcement comes at *created + U(0, 0.8) × lead time*; until then the PO shows its normal expected date, and MRP and the agent plan with that date. At the announcement the expected date moves, and **Procurement** marks the PO **Late** and shows both dates. Draws come from a seed and the PO number, so a run repeats exactly. Each new instance gets its own seed; unsaved runs and tests use seed 1. Agents change the settings with `set_supply_risk` (or `supply_risk` in a scenario) and can stop on the `po_late` event.
 - **Simulation instances.** Each instance is a separate saved run with its own name. A save holds the active catalog, schedules, release snapshots, actual progress, stock, reservations, pegging, in-flight logistics, purchases, and journal. Instances open paused. ChocoERP's **Save** writes the open instance, closing the game window saves it automatically, and **Main menu** in the bottom bar saves it and returns to the opening page. Saves live in `user://instances/`; on macOS that is `~/Library/Application Support/Godot/app_userdata/Chicoletti Van Miller/instances/`. A save from before instances existed is copied in once as **My factory**, and the original file is left in place. The project was renamed from Chocolate Works, which moved this folder; the opening page copies the saves, layout and settings from `app_userdata/Chocolate Works/` once and leaves that folder untouched.
@@ -170,6 +170,21 @@ Each product has five independent stage orders: **mass** (Gum Mixer batch from s
 
 Purchased gum inputs are gum base, maltitol, xylitol, sorbitol, glucose syrup, glycerin, six aromas, three natural colours, three coating syrups, carnauba wax, wallet blisters, bottles, kids pouches, cartons and labels. Demonstration timings are short: a 5-minute mix, a 4-minute conditioning residence and a 7-minute pan batch.
 
+## Panned nuts and dragées
+
+Roasted kernels are coated in the same three **Coating Pans** as the gum, so the two families compete for them. A **Nut Roaster** (hot-air drum, cooling sieve with stirring arms, sack-tipping station and bucket elevator) stands behind Coater 02, and a **Pouch Packer** (14-head weigher on a mezzanine over a vertical form-fill-seal machine) at the east end of the south row. The example loader also adds three nut demands.
+
+| Product | Roast | Pan coating | Packaging |
+| --- | --- | --- | --- |
+| FG-4001 Golden Grove Milk Chocolate Hazelnuts | Hazelnut kernels | Milk chocolate, gum arabic and shellac glaze | 150 g stand-up pouch, 24 per carton |
+| FG-4002 Golden Grove Dark Chocolate Almonds | Almond kernels | Dark chocolate, glaze | 150 g stand-up pouch, 24 per carton |
+| FG-4003 Rainbow Rollers Candy-Coated Chocolate Peanuts | Blanched peanuts | Milk chocolate, coloured sugar shell, wax | 200 g pillow bag, 20 per carton |
+| FG-4004 Chicoletti Confetti Pastel Sugared Almonds | Almond kernels | Pastel sugar shell, wax | 200 g stand-up pouch, 20 per carton |
+
+Each product has three stage orders: **roast** (a 60 kg batch from kernel sacks staged at the roaster), **pan coating** (any of the three pans) and **packing** on the Pouch Packer. The chocolate is the same milk and dark coating the enrobers use. Every nut material is in the `nuts` cleaning group: after nuts, any other product on the same equipment needs a 20-minute allergen clean-down (`NUT-ALLERGEN` in `changeovers.json`), so running gum after nuts on a pan costs time. Kernels come from **Karadeniz Kernel Trading** in 50 kg jute sacks, 1,000 kg per pallet; each product has its own printed film, carton and label.
+
+The pouch prints, carton art and machine nameplates are drawn by `tools/nuts/build_nut_art.py` and `tools/cartons/build_cartons.py`; the roaster, packer, pouches and pieces are modelled from scratch by `tools/blender/build_nut_line.py` (Blender 5.3). Edit the scripts, not the generated files.
+
 ### Production standards
 
 Open **Production Standards** to compare work centers by product, material, operation, or family. **Detailed Scheduling** and order details show the selected standard, planned setup and duration, and actual progress. The machine inspector lets you set **Operating Rate Factor** from 50% to 120%. It affects execution while the planned duration uses the standard. Effective rates respect work center design limits.
@@ -190,7 +205,7 @@ In a new simulation instance, ovens use about two minutes per batch and receive 
 - `materials.json`, `products.json`, and `boms.json` define the material IDs, product specs, opening balances, and multilevel recipes. An optional `planning` object on a material sets MRP lot sizing and safety time: `lot_size` (`EX`, `FX` or `PB`), `fixed_lot`, `period_seconds`, `min_lot`, `max_lot`, `rounding` and `safety_time` (simulated seconds). Carton mass and pallet mass derive from product specs. Each finished BOM uses one carton as its base and includes retail film, one carton and label, and the pallet allocation. Packaging with `packaging_role` set to `retail_wrap` uses one unit per consumer pack.
 - `routings.json` lists operation numbers and work center references. `work_centers.json` holds equipment IDs, capabilities, availability, and design limits. `production_versions.json` ties each SKU to a BOM version and routing version with lot and date limits. Dates are simulated seconds from the simulation start. A zero `valid_to` means open-ended.
 - `production_standards.json` holds native rates, batch parameters, residence limits, and yield by material, operation, and work center. Optional routing or production version references narrow applicability. `changeovers.json` defines cleaning and setup. `planning_examples.json` contains the example demand.
-- `storage_capacity.json` also limits the shared semi-finished store (`SFG-WH`, 2000 kg). Every intermediate (wafer sheets, cream, filled blocks, coated wafers, gum masses, centres and pellets) waits there between stages. A cart whose load does not fit stays at its machine, and the order shows "Waiting for SFG space", so a full store backs up the line. The SFG area behind the cutter holds pallet racks, shelving and floor bays that fill by kind of stock; older saves gain the larger area on load unless equipment stands in the way.
+- `storage_capacity.json` also limits the shared semi-finished store (`SFG-WH`, 2000 kg). Every intermediate (wafer sheets, cream, filled blocks, coated wafers, gum masses, centres and pellets, roasted kernels and panned nuts) waits there between stages. When it is full, stages that bring new material in (batter and extrusion, cream and gum mixing) keep their loaded cart at the machine and show "Waiting for SFG space", so a full store backs up the line. Stages that take their input from the store (baking, coating, cooling, spreading, cutting, later gum stages) always return their output, since holding them back could only lock the line up; they can take it about one cart over the limit. The SFG area behind the cutter holds pallet racks, shelving and floor bays that fill by kind of stock; older saves gain the larger area on load unless equipment stands in the way.
 - `scheduling.json` defines stage-to-material and work-center eligibility, handling estimates, and simulated daily availability intervals. The shipped calendar is 24/7.
 - `process_time_buffer` in `scheduling.json` (default 0.3) stretches the machine time of every planned order by that share, so ERP plans are conservative: the rate standards leave out cart handling, feeding and waiting for upstream lots. It affects planning only (MRP lead times, planned start and finish, first-lot timing), never how fast equipment runs. Scenarios can set `process_time_buffer`. Saved simulations gain it on load; their existing orders keep their dates.
 - `factory_layout.json` contains positions, footprints, ports, and the packaging WIP receiving bay. `storage_locations.json`, `suppliers.json`, and `simulation_defaults.json` contain locations, supplier offers, and operating defaults. `storage_capacity.json` sets the raw-material warehouse's pallet positions. Every purchased material in `materials.json` has a `storage` type (`rack`, `tank`, `pallet_store` or `shelf`), and racked ones a `pallet_qty` in their base unit.
@@ -307,7 +322,9 @@ Current limits: the agent controls planning, purchasing and release. It cannot e
 | `master_data/` | Editable JSON master definitions and initial floor plan |
 | `world/` | Primitive models, motion interpolation, camera, and picking |
 | `assets/characters/` | Worker models and animations (free CC0 assets, see `CREDITS.md`) |
-| `tools/blender/` | Blender scripts that build the worker models from those assets |
+| `assets/nuts/` | Nut roaster, pouch packer, retail pouches and panned pieces (original, built in Blender) and their prints |
+| `tools/blender/` | Blender scripts that build the worker models, prop sets and the nut line models |
+| `tools/nuts/`, `tools/cartons/` | Pouch prints, nameplates and shipping-carton art |
 | `ui/` | ChocoERP, overview, transport controls, and context-sensitive inspector |
 | `agent/` | Headless JSON and MCP interface for AI planning agents |
 | `scenarios/` | Planning scenarios for agent runs |
@@ -331,6 +348,7 @@ godot --headless --path . --script res://tests/product_standards_test.gd
 godot --headless --path . --script res://tests/agent_api_test.gd
 godot --headless --path . --script res://tests/mrp_planning_test.gd
 godot --headless --path . --script res://tests/gum_line_test.gd
+godot --headless --path . --script res://tests/nut_line_test.gd
 godot --headless --path . --script res://tests/worker_pace_test.gd
 godot --headless --path . --script res://tests/raw_warehouse_test.gd
 godot --headless --path . --script res://tests/instances_test.gd

@@ -209,6 +209,7 @@ func _planning_and_manufacturing() -> void:
 	var line := Line.new(layout)
 	line.enable_erp(false)
 	var b := line.erp
+	b.supply_risk.enabled = false
 	b.adjust("RM-COAT-1002", -b.stock("RM-COAT-1002", "RM-WH"), "Shortage test")
 	var demand := b.create_demand("FG-1002", 13, 420.0)
 	var plan := MRP.new()

@@ -38,5 +38,25 @@
         "due": 36000
       }
     ]
+  },
+  {
+    "id": "Panned nuts demonstration",
+    "demands": [
+      {
+        "code": "FG-4001",
+        "boxes": 16,
+        "due": 21600
+      },
+      {
+        "code": "FG-4003",
+        "boxes": 16,
+        "due": 28800
+      },
+      {
+        "code": "FG-4004",
+        "boxes": 16,
+        "due": 36000
+      }
+    ]
   }
 ]

@@ -33,7 +33,7 @@ OUT=/tmp GENDER=male SKIN="" OUTFILE=assets/characters/worker_male_dark.glb \
 
 ## Carton artwork fonts: Google Fonts (SIL Open Font Licence 1.1)
 
-The finished-good carton prints (`assets/cartons/*.png`) were drawn by `tools/cartons/build_cartons.py`. The brands (Crispella, Velvetto, Frostline, Xylo, Fruity Friends), logos and illustrations are original. The lettering uses these fonts, downloaded on 2026-11-14 from https://github.com/google/fonts (`ofl/`). The font files and their licence texts are in `tools/cartons/fonts/`. Only rendered pixels ship in the game; the fonts are not loaded at runtime.
+The finished-good carton prints (`assets/cartons/*.png`) were drawn by `tools/cartons/build_cartons.py`. The brands (Crispella, Velvetto, Frostline, Xylo, Fruity Friends, Golden Grove, Rainbow Rollers, Confetti), logos and illustrations are original. The lettering uses these fonts, downloaded on 2026-11-14 from https://github.com/google/fonts (`ofl/`). The font files and their licence texts are in `tools/cartons/fonts/`. Only rendered pixels ship in the game; the fonts are not loaded at runtime.
 
 | Font | Designer | Used for |
 | --- | --- | --- |
@@ -47,6 +47,8 @@ The finished-good carton prints (`assets/cartons/*.png`) were drawn by `tools/ca
 To rebuild the atlases after changing a design or a product's `package_color`: `python3 tools/cartons/build_cartons.py` (needs Pillow). New products need an entry in its `PRODUCTS` table, or the script stops.
 
 ## Company logo
+
+The panned-nut line (`assets/nuts/`) is original. The nut roaster, pouch packer, retail pouches and panned pieces were modelled from scratch with Blender 5.3 primitives and mesh code in `tools/blender/build_nut_line.py`; nothing was downloaded. The pouch prints and machine nameplates are drawn by `tools/nuts/build_nut_art.py` (Pillow, the OFL fonts above and the company logo); the brands Golden Grove, Rainbow Rollers and Chicoletti Confetti and their illustrations are original. Rebuild with `python3 tools/nuts/build_nut_art.py`, then `/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python tools/blender/build_nut_line.py`.
 
 The Chicoletti Van Miller logo (`assets/brand/*.png`) is original artwork drawn by `tools/brand/build_logo.py` with Pillow: an oval badge with a twist-wrapped sweet and a ribbon, and a wordmark in Fredoka and Oswald (the OFL fonts in `tools/cartons/fonts/`, see above). Rebuild with `python3 tools/brand/build_logo.py`.
 

@@ -219,5 +219,57 @@
 		"boxes_per_pallet": 8,
 		"shelf_days": 365,
 		"packaging_format": "kids_pouch"
+	},
+	{
+		"code": "FG-4001",
+		"coating": "Milk",
+		"wafer": "Roasted hazelnut",
+		"family": "Panned nuts",
+		"coating_color": "#7a4a31",
+		"package_color": "#1f5a45",
+		"pack_kg": 0.15,
+		"packs_per_box": 24,
+		"boxes_per_pallet": 8,
+		"shelf_days": 270,
+		"packaging_format": "stand_pouch"
+	},
+	{
+		"code": "FG-4002",
+		"coating": "Dark",
+		"wafer": "Roasted almond",
+		"family": "Panned nuts",
+		"coating_color": "#3d241c",
+		"package_color": "#6d2233",
+		"pack_kg": 0.15,
+		"packs_per_box": 24,
+		"boxes_per_pallet": 8,
+		"shelf_days": 270,
+		"packaging_format": "stand_pouch"
+	},
+	{
+		"code": "FG-4003",
+		"coating": "Candy shell",
+		"wafer": "Roasted peanut",
+		"family": "Panned nuts",
+		"coating_color": "#e2453a",
+		"package_color": "#f2b331",
+		"pack_kg": 0.2,
+		"packs_per_box": 20,
+		"boxes_per_pallet": 8,
+		"shelf_days": 270,
+		"packaging_format": "pillow_bag"
+	},
+	{
+		"code": "FG-4004",
+		"coating": "Sugar shell",
+		"wafer": "Roasted almond",
+		"family": "Panned nuts",
+		"coating_color": "#f3d3de",
+		"package_color": "#7cc3c9",
+		"pack_kg": 0.2,
+		"packs_per_box": 20,
+		"boxes_per_pallet": 8,
+		"shelf_days": 270,
+		"packaging_format": "stand_pouch"
 	}
 ]
