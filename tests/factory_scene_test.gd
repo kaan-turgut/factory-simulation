@@ -29,13 +29,13 @@ func _run() -> void:
 	_click_button("Grid")
 	_check(_factory.grid_view.is_grid_visible(), "Grid toolbar button shows the overlay")
 	var grid := line.layout.grid
-	_check(grid.size == Vector2i(120, 75)
+	_check(grid.size == Vector2i(192, 72)
 		and camera.is_position_in_frustum(grid.to_world(Vector2(grid.size)))
 		and camera.is_position_in_frustum(grid.origin), "Home camera frames the resized factory")
 	_hover_world(grid.cell_center(Vector2i(22, 5)))
 	_check(_label_with_text("X 22   Z 05   Y 0.0 m") != null, "Ground hover shows grid coordinates")
-	_hover_world(grid.cell_center(Vector2i(8, 22), 3.5))
-	_check(_label_with_text("X 08   Z 22   Y 3.5 m") != null, "Mezzanine hover shows elevation")
+	_hover_world(grid.cell_center(Vector2i(44, 63), 3.5))
+	_check(_label_with_text("X 44   Z 63   Y 3.5 m") != null, "Mezzanine hover shows elevation")
 	_click_label("03  OVEN 01")
 	await process_frame
 	_click_button("Place")
@@ -46,7 +46,7 @@ func _run() -> void:
 	await _pick_world(grid.cell_center(line.layout.objects[&"Coater"].cell))
 	_check(_factory._placing and line.layout.objects[&"Oven"].cell == old_cell,
 		"Clicking an invalid placement keeps the original station")
-	var new_cell := Vector2i(21, 20)
+	var new_cell := Vector2i(110, 60)
 	await _pick_world(grid.cell_center(new_cell))
 	var oven := line.layout.objects[&"Oven"]
 	var oven_view := _factory.floor_view.view_of(&"Oven")
@@ -98,7 +98,8 @@ func _run() -> void:
 	_check(_label_with_text("Raw cart 1") != null, "3D picks a cart during its transport task")
 	_check(_label_with_text("●  In transport") != null, "Cart inspector reports live transport state")
 
-	for index in 65:
+	# Longer hauls between the rooms of the zoned plan: allow up to 200 simulated steps.
+	for index in 200:
 		_factory._process(1.0)
 		if line.warehouse_count() == 4:
 			break

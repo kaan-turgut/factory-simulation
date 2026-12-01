@@ -96,11 +96,13 @@ func _over_capacity() -> void:
 
 
 func _layout_upgrade() -> void:
-	var fresh := Layout.new()
+	_check(Layout.new().objects[&"SFGWarehouse"].size == Vector2i(25, 26), "The zoned plan's SFG store fills its room (25 x 26 m)")
+	# Saves with the old 7 x 3 m rack predate the zoned plan: they are on the aisle plan.
+	var fresh := Layout.new(Vector2i.ZERO, "", {}, false, "aisle-v1")
 	_check(fresh.error.is_empty() and fresh.validate().is_empty(), "Default plan with the SFG area validates")
 	var area: Vector2i = fresh.objects[&"SFGWarehouse"].size
 	_check(area == Vector2i(13, 10), "Default SFG area is 13 x 10 m")
-	var data: Dictionary = Master.read("factory_layout").data
+	var data: Dictionary = Master.read("factory_layout_aisle").data
 	var old := _with_old_rack(data.duplicate(true))
 	var upgraded := Layout.new(Vector2i.ZERO, "", old)
 	_check(upgraded.error.is_empty() and upgraded.objects[&"SFGWarehouse"].size == area, "An old save gains the larger SFG area")
@@ -140,7 +142,9 @@ func _tray_handling() -> void:
 	_check(empty < part and part < whole, "Handling time grows with the trays moved (%.1f / %.1f / %.1f s)" % [empty, part, whole])
 	_check(whole > 20.0 and whole < 90.0, "A full cart takes a realistic time at the dock (%.1f s)" % whole)
 	var shelf := line.sfg_shelf_point(cart, 0)
-	var area: Rect2 = Rect2(line.layout.center(&"SFGWarehouse").x - 6.5, line.layout.center(&"SFGWarehouse").z - 5.0, 13.0, 10.0)
+	var store := Vector2(line.layout.objects[&"SFGWarehouse"].size)
+	var area: Rect2 = Rect2(line.layout.center(&"SFGWarehouse").x - store.x * 0.5, line.layout.center(&"SFGWarehouse").z - store.y * 0.5, store.x, store.y)
+	_check(cart.position.distance_to(shelf) <= Line.SFG_SHELF_MAX_REACH + 2.0, "A large store keeps the shelf face near the dock")
 	_check(area.has_point(Vector2(shelf.x, shelf.z)), "The shelf face is inside the store")
 	for loading in [true, false]:
 		var steps := line.sfg_handling_steps(cart, full, loading)

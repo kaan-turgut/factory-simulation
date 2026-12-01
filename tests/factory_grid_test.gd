@@ -79,10 +79,12 @@ func _elevation() -> void:
 		"Ground equipment tall enough to intersect the upper layer still collides")
 
 
+## Placement rules, resizing and routing on the aisle plan, whose geometry these cases were written for.
+## The zoned plan's rooms and doors are covered by floor_plan_test.gd.
 func _factory_constraints() -> void:
-	var plan := Layout.new()
+	var plan := Layout.new(Vector2i.ZERO, "", {}, false, "aisle-v1")
 	var expanded_size := Layout.DEFAULT_SIZE + Vector2i(19, 4)
-	var expanded := Layout.new(expanded_size)
+	var expanded := Layout.new(expanded_size, "", {}, false, "aisle-v1")
 	_check(plan.validate().is_empty() and expanded.validate().is_empty(), "Default and expanded halls validate")
 	_check(plan.grid.origin == expanded.grid.origin and expanded.grid.size == expanded_size,
 		"Changing hall dimensions preserves the origin")
@@ -114,7 +116,7 @@ func _factory_constraints() -> void:
 
 
 func _relocated_production() -> void:
-	var plan := Layout.new()
+	var plan := Layout.new(Vector2i.ZERO, "", {}, false, "aisle-v1")
 	var old_dock := plan.port(&"Oven", &"raw_dock")
 	_check(plan.move(&"Oven", Vector2i(21, 20), 1).is_empty(), "Valid rotated oven can be placed")
 	_check(plan.port(&"Oven", &"raw_dock") != old_dock and plan.validate().is_empty(),

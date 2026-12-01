@@ -47,9 +47,31 @@ class Wall:
 				piece.cast_shadow = mode
 
 
+## A room wall inside the hall: full height, or cut down to a low stub while it stands
+## between the camera and what it looks at (the Sims-style cutaway of the outer walls).
+class Partition:
+	var full: Node3D
+	var stub: Node3D
+	var along_x: bool
+	var line: float
+	var shown := true
+
+	func show(visible: bool) -> void:
+		if visible == shown:
+			return
+		shown = visible
+		full.visible = visible
+		stub.visible = not visible
+
+
+const PARTITION_HEIGHT := 6.4
+const PARTITION_STUB := 1.1
+
+
 var _models: Industrial
 var _walls: Array[Wall] = []
 var _bays: Array[Node3D] = []
+var _partitions: Array[Partition] = []
 var _lamps: Array[Vector3] = []
 var _last_pose := Transform3D()
 var _has_pose := false
@@ -165,6 +187,8 @@ func build(parent: Node3D, grid: Grid, layout: Variant) -> void:
 		for index in segments:
 			_bay(parent, grid.to_world(Vector2((index + 0.5) * span, z)), span, rear)
 	_pools(parent)
+	if layout != null and "wall_runs" in layout:
+		_partitions_build(parent, grid, layout)
 
 
 ## The node of the hall wall whose outside faces `outward` (a horizontal axis), or null.
@@ -199,6 +223,12 @@ func update_view(camera: Camera3D) -> void:
 	for bay in _bays:
 		var offset := Vector2(bay.position.x - focus.x, bay.position.z - focus.z)
 		bay.visible = not overhead and offset.dot(toward) < -CUTAWAY_MARGIN
+	for wall in _partitions:
+		var eye_side := (eye.z if wall.along_x else eye.x) - wall.line
+		var focus_side := (focus.z if wall.along_x else focus.x) - wall.line
+		# Cut when the wall stands between the eye and the focus, or just in front of the focus.
+		var between := eye_side * focus_side < 0.0 or (absf(focus_side) < 3.0 and absf(eye_side) > absf(focus_side))
+		wall.show(overhead or not between)
 
 
 # --- Walls -----------------------------------------------------------------------
@@ -333,6 +363,71 @@ func _open(grid: Grid, layout: Variant, node: Node3D, x: float, inset: float) ->
 		if layout.objects[id].footprint().has_point(cell):
 			return false
 	return true
+
+
+# --- Room walls -------------------------------------------------------------------
+
+func _partitions_build(parent: Node3D, grid: Grid, layout: Variant) -> void:
+	# Insulated sandwich-panel walls of the process and storage rooms, cut at their doors.
+	# Each door gets a header with a roller-door housing and yellow guard posts on the hall side.
+	if layout.wall_runs.is_empty():
+		return
+	var panel := _models.ribbed(Color("#dfe4e4"))
+	var plinth := _models.paint(Color("#5d6a72"))
+	var guard := _models.paint(Color("#e9b730"))
+	var root := _group(parent, "RoomWalls")
+	for run: Array in layout.wall_runs:
+		var a: Vector2 = run[0]
+		var b: Vector2 = run[1]
+		var along_x := is_equal_approx(a.y, b.y)
+		var length := a.distance_to(b)
+		var middle := grid.to_world((a + b) * 0.5)
+		var wall := Partition.new()
+		wall.along_x = along_x
+		wall.line = middle.z if along_x else middle.x
+		wall.full = _group(root, "Wall")
+		wall.stub = _group(root, "WallStub")
+		for part in [[wall.full, PARTITION_HEIGHT], [wall.stub, PARTITION_STUB]]:
+			var node: Node3D = part[0]
+			var height: float = part[1]
+			var size := func(h: float, depth: float) -> Vector3:
+				return Vector3(length, h, depth) if along_x else Vector3(depth, h, length)
+			_box(node, middle + Vector3(0, 0.5, 0), size.call(1.0, 0.2), plinth)
+			_box(node, middle + Vector3(0, (height + 1.0) * 0.5, 0), size.call(height - 1.0, 0.12), panel)
+			_box(node, middle + Vector3(0, height - 0.04, 0), size.call(0.08, 0.22), _frame)
+			for step in range(0, floori(length / 6.0) + 1):
+				var t := clampf(step * 6.0 / maxf(length, 0.01), 0.0, 1.0)
+				var at := grid.to_world(a.lerp(b, t))
+				_box(node, at + Vector3(0, height * 0.5, 0), Vector3(0.16, height, 0.16), _frame)
+		wall.stub.visible = false
+		_finish(wall.full)
+		_finish(wall.stub)
+		_partitions.append(wall)
+	for room: Dictionary in layout.rooms:
+		if not "door" in room.get("walls", []):
+			continue
+		var outward := -1.0 if room.door_y > (layout.hall_band.x + layout.hall_band.y) * 0.5 else 1.0
+		for door: Vector2 in room.doors:
+			var opening := 3.6 if door.y >= 4.0 else 2.8
+			var center := grid.to_world(Vector2(door.x, room.door_y))
+			var header := _group(root, "DoorHeader")
+			_box(header, center + Vector3(0, (opening + PARTITION_HEIGHT) * 0.5, 0),
+				Vector3(door.y, PARTITION_HEIGHT - opening, 0.12), _models.ribbed(Color("#dfe4e4")))
+			_box(header, center + Vector3(0, opening + 0.25, 0.32 * outward * -1.0), Vector3(door.y + 0.3, 0.5, 0.45), _frame)
+			_finish(header)
+			var posts := _group(root, "DoorGuards")
+			for side: float in [-1.0, 1.0]:
+				var post := grid.to_world(Vector2(door.x + side * (door.y * 0.5 + 0.25), room.door_y + outward * 0.45))
+				_cylinder(posts, post + Vector3(0, 0.6, 0), 0.1, 1.2, guard)
+			_finish(posts)
+			# The header follows the cutaway of its wall line, like the panels.
+			var cut := Partition.new()
+			cut.along_x = true
+			cut.line = center.z
+			cut.full = header
+			cut.stub = Node3D.new()
+			root.add_child(cut.stub)
+			_partitions.append(cut)
 
 
 # --- Roof ------------------------------------------------------------------------

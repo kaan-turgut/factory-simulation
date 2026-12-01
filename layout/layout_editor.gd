@@ -89,7 +89,7 @@ func dirty() -> bool:
 
 
 func reset_default() -> String:
-	var defaults := Layout.new(line.layout.grid.size, "", {}, line.layout.legacy)
+	var defaults: Layout = line.layout.defaults()
 	if not defaults.error.is_empty():
 		return defaults.error
 	var changes := {}

@@ -188,7 +188,9 @@ func _physical() -> void:
 	var overlapped := _complete(true)
 	_check(sequential.finished > 0.0 and overlapped.finished > 0.0, "Both runs complete every order")
 	_check(not sequential.overlapped and overlapped.overlapped, "Stages run together only with overlap")
-	_check(overlapped.duration < sequential.duration * 0.75, "200 kg takes %.1f h with overlap instead of %.1f h" % [overlapped.duration / 3600.0, sequential.duration / 3600.0])
+	# Hand-offs run through the SFG store across the main hall on the zoned plan (about 2.0 h against
+	# 2.45 h); on the aisle plan, with shorter hauls, overlap saved closer to a quarter.
+	_check(overlapped.duration < sequential.duration * 0.85, "200 kg takes %.1f h with overlap instead of %.1f h" % [overlapped.duration / 3600.0, sequential.duration / 3600.0])
 	for run in [sequential, overlapped]:
 		var book = run.book
 		_check(book.reservations.values().all(func(amount: float) -> bool: return is_zero_approx(amount)), "Every reservation is consumed")

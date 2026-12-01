@@ -24,8 +24,14 @@ func _run() -> void:
 	quit(int(_failures > 0))
 
 
+## The aisle plan, whose geometry these editor cases were written for. The zoned plan's editing is
+## covered by the mouse workflow below and by floor_plan_test.gd.
+func _aisle() -> Line.Layout:
+	return Line.Layout.new(Vector2i.ZERO, "", {}, false, "aisle-v1")
+
+
 func _transactions_and_production() -> void:
-	var line := Line.new()
+	var line := Line.new(_aisle())
 	line.enable_erp(false)
 	var editor := Editor.new(line)
 	var id := &"Oven02"
@@ -68,7 +74,7 @@ func _transactions_and_production() -> void:
 	var saved_pose: Array = payload.placements["Oven02"]
 	_check(saved_pose[0] == 31 and saved_pose[1] == 20 and saved_pose[2] == 0 and not payload.has("materials"),
 		"Layout file contains stable IDs and poses")
-	var resumed := Line.new()
+	var resumed := Line.new(_aisle())
 	resumed.enable_erp(false)
 	var new_editor := Editor.new(resumed)
 	_check(new_editor.load_layout(path).is_empty(), "Load the saved layout into a fresh simulation")
@@ -119,7 +125,7 @@ func _transactions_and_production() -> void:
 
 
 func _stacked_coaters() -> void:
-	var line := Line.new()
+	var line := Line.new(_aisle())
 	line.enable_erp(false)
 	var editor := Editor.new(line)
 	var layout := line.layout
@@ -269,6 +275,14 @@ func _mouse_workflow() -> void:
 	var id := &"Oven02"
 	var grid := _factory.line.layout.grid
 	var place: Line.Layout.Placement = _factory.line.layout.objects[id]
+	# The whole building fits the home view, where a grid cell is only a few pixels: work close up.
+	var camera := _factory.camera
+	camera._focus = place.center(grid)
+	camera._target_focus = camera._focus
+	camera._distance = 45.0
+	camera._target_distance = 45.0
+	camera._update_transform()
+	await process_frame
 	var start := _factory.camera.unproject_position(place.center(grid) + Vector3.UP * 1.8)
 	_button(start, true)
 	await physics_frame
@@ -276,7 +290,7 @@ func _mouse_workflow() -> void:
 	_check(_factory._selected == id and _factory._drag_armed, "Mouse selects Oven 02 and arms drag")
 	if _factory._selected != id:
 		return
-	var anchor := Vector2i(31, 20)
+	var anchor := place.cell + Vector2i(1, 0)
 	var center := Vector2(anchor) + Vector2(place.footprint().size) * 0.5
 	var target := _factory.camera.unproject_position(grid.to_world(center + _factory._grab_offset))
 	_motion(target, start)

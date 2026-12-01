@@ -31,6 +31,8 @@ const SFG_PLACE_SECONDS := 1.4
 ## the shelf face is (pulled in for small stores).
 const SFG_CART_SIDE := 1.0
 const SFG_SHELF_PAST_CENTRE := 1.4
+## Furthest the shelf face sits from the dock: large stores keep their tray shelving at the front.
+const SFG_SHELF_MAX_REACH := 7.05
 ## Sideways offsets of successive trips, so trays go to different bays of the shelving.
 const SFG_BAY_OFFSETS: Array[float] = [-0.8, 0.5, -1.9]
 const COATER_OUTFEED_KG := 36.0
@@ -1713,7 +1715,7 @@ func sfg_shelf_point(cart: Cart, trip: int) -> Vector3:
 	var centre := layout.center(&"SFGWarehouse")
 	var inward := _sfg_inward(cart)
 	var reach := Vector2(centre.x - cart.position.x, centre.z - cart.position.z).length()
-	reach += clampf(reach - 4.25, 0.0, SFG_SHELF_PAST_CENTRE)
+	reach = minf(reach + clampf(reach - 4.25, 0.0, SFG_SHELF_PAST_CENTRE), SFG_SHELF_MAX_REACH)
 	var side := Vector3(-inward.z, 0.0, inward.x) * SFG_BAY_OFFSETS[trip % SFG_BAY_OFFSETS.size()]
 	var point := cart.position + inward * reach + side
 	point.y = cart.position.y

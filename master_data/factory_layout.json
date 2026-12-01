@@ -1,38 +1,194 @@
 {
   "size": [
-    120,
-    75
+    192,
+    72
   ],
-  "plan": "aisle-v1",
+  "plan": "zones-v1",
   "lanes": {
-    "supply": 17.0,
-    "lift": 17.0,
-    "walk": 16.75,
-    "cart": 17.2,
-    "rear": 17.4,
-    "aisle_end": 118,
-    "lift_home_x": 116.0,
-    "crew_home_x": 4.0,
+    "supply": 37.0,
+    "lift": 34.0,
+    "walk": 36.75,
+    "cart": 37.2,
+    "rear": 37.4,
+    "aisle_end": 191,
+    "lift_home_x": 158.0,
+    "crew_home_x": 76.0,
+    "hall": [
+      30,
+      42
+    ],
     "reserved": [
       [
         0,
-        14,
-        120,
-        6
+        34,
+        192,
+        8
       ],
       [
-        117,
-        14,
-        3,
-        24
+        0,
+        30,
+        45,
+        4
+      ],
+      [
+        54,
+        30,
+        4,
+        4
+      ],
+      [
+        65,
+        30,
+        8,
+        4
+      ],
+      [
+        82,
+        30,
+        110,
+        4
+      ],
+      [
+        0,
+        0,
+        56,
+        30
       ]
     ]
   },
+  "rooms": [
+    {
+      "id": "WaferRoom",
+      "name": "WAFER & CREAM",
+      "rect": [
+        40,
+        42,
+        84,
+        30
+      ],
+      "aisle": 55.2,
+      "walls": [
+        "door",
+        "east"
+      ],
+      "doors": [
+        [
+          59.5,
+          2.6
+        ],
+        [
+          68.5,
+          2.6
+        ],
+        [
+          88.0,
+          4.0
+        ],
+        [
+          115.0,
+          5.0
+        ]
+      ]
+    },
+    {
+      "id": "GumRoom",
+      "name": "GUM & NUTS",
+      "rect": [
+        124,
+        42,
+        68,
+        30
+      ],
+      "aisle": 55.2,
+      "walls": [
+        "door"
+      ],
+      "doors": [
+        [
+          134.0,
+          3.0
+        ],
+        [
+          165.5,
+          3.6
+        ]
+      ]
+    },
+    {
+      "id": "SFGRoom",
+      "name": "SEMI-FINISHED STORE",
+      "rect": [
+        56,
+        0,
+        28,
+        30
+      ],
+      "aisle": 29.0,
+      "walls": [
+        "door",
+        "west",
+        "east"
+      ],
+      "doors": [
+        [
+          69.5,
+          4.0
+        ]
+      ]
+    },
+    {
+      "id": "PackagingRoom",
+      "name": "PACKAGING",
+      "rect": [
+        84,
+        0,
+        64,
+        30
+      ],
+      "aisle": 17.2,
+      "walls": [
+        "door"
+      ],
+      "doors": [
+        [
+          86.0,
+          3.0
+        ],
+        [
+          96.5,
+          4.0
+        ],
+        [
+          120.5,
+          3.6
+        ],
+        [
+          131.5,
+          3.6
+        ],
+        [
+          144.0,
+          5.0
+        ]
+      ]
+    },
+    {
+      "id": "StaffBlock",
+      "name": "STAFF",
+      "rect": [
+        0,
+        0,
+        56,
+        30
+      ],
+      "kind": "staff"
+    }
+  ],
   "objects": [
     {
       "cell": [
-        3,
-        21
+        42,
+        59
       ],
       "clearance": [
         0,
@@ -70,8 +226,8 @@
     },
     {
       "cell": [
-        14,
-        21
+        53,
+        59
       ],
       "clearance": [
         0,
@@ -93,8 +249,8 @@
     },
     {
       "cell": [
-        9,
-        21
+        48,
+        59
       ],
       "clearance": [
         0,
@@ -132,8 +288,8 @@
     },
     {
       "cell": [
-        8,
-        20
+        47,
+        58
       ],
       "clearance": [
         1,
@@ -166,8 +322,8 @@
     },
     {
       "cell": [
-        22,
-        20
+        61,
+        58
       ],
       "clearance": [
         1,
@@ -200,8 +356,8 @@
     },
     {
       "cell": [
-        42,
-        20
+        81,
+        58
       ],
       "clearance": [
         1,
@@ -239,7 +395,7 @@
     },
     {
       "cell": [
-        71,
+        89,
         24
       ],
       "clearance": [
@@ -273,7 +429,7 @@
     },
     {
       "cell": [
-        79,
+        99,
         20
       ],
       "clearance": [
@@ -307,8 +463,8 @@
     },
     {
       "cell": [
-        87,
-        39
+        148,
+        1
       ],
       "clearance": [
         0,
@@ -323,15 +479,15 @@
       "movable": true,
       "ports": {},
       "size": [
-        32,
-        35
+        43,
+        29
       ],
-      "turns": 0
+      "turns": 2
     },
     {
       "cell": [
-        18,
-        26
+        58,
+        31
       ],
       "clearance": [
         0,
@@ -353,8 +509,8 @@
     },
     {
       "cell": [
-        37,
-        25
+        45,
+        31
       ],
       "clearance": [
         0,
@@ -377,7 +533,7 @@
     {
       "cell": [
         1,
-        39
+        42
       ],
       "clearance": [
         0,
@@ -392,8 +548,8 @@
       "movable": false,
       "ports": {},
       "size": [
-        31,
-        35
+        39,
+        30
       ],
       "turns": 0
     },
@@ -401,8 +557,8 @@
       "id": "Oven02",
       "kind": "machine",
       "cell": [
-        30,
-        20
+        69,
+        58
       ],
       "size": [
         5,
@@ -435,8 +591,8 @@
       "id": "Coater02",
       "kind": "machine",
       "cell": [
-        50,
-        20
+        89,
+        58
       ],
       "size": [
         5,
@@ -474,8 +630,8 @@
       "id": "CoatedParking",
       "kind": "parking",
       "cell": [
-        46,
-        26
+        73,
+        31
       ],
       "size": [
         9,
@@ -497,7 +653,7 @@
       "id": "PackagingWIP",
       "kind": "storage",
       "cell": [
-        70,
+        88,
         21
       ],
       "size": [
@@ -526,12 +682,12 @@
       "id": "SFGWarehouse",
       "kind": "storage",
       "cell": [
-        37,
-        4
+        57,
+        2
       ],
       "size": [
-        13,
-        10
+        25,
+        26
       ],
       "height": 3.4,
       "elevation": 0,
@@ -547,7 +703,7 @@
         "stock_dock": [
           0,
           0,
-          -5.65
+          -13.65
         ]
       }
     },
@@ -555,8 +711,8 @@
       "id": "CreamMixer",
       "kind": "machine",
       "cell": [
-        14,
-        9
+        53,
+        47
       ],
       "size": [
         5,
@@ -594,8 +750,8 @@
       "id": "Spreader",
       "kind": "machine",
       "cell": [
-        22,
-        10
+        61,
+        48
       ],
       "size": [
         6,
@@ -633,8 +789,8 @@
       "id": "Cutter",
       "kind": "machine",
       "cell": [
-        31,
-        10
+        70,
+        48
       ],
       "size": [
         5,
@@ -672,8 +828,8 @@
       "id": "CoolingTunnel",
       "kind": "machine",
       "cell": [
-        60,
-        20
+        77,
+        48
       ],
       "size": [
         8,
@@ -681,7 +837,7 @@
       ],
       "height": 2.4,
       "elevation": 0,
-      "turns": 0,
+      "turns": 2,
       "clearance": [
         1,
         1,
@@ -691,12 +847,12 @@
       "movable": true,
       "ports": {
         "input_dock": [
-          -1.4,
+          1.4,
           0,
           -4.2
         ],
         "output_dock": [
-          1.4,
+          -1.4,
           0,
           -4.2
         ],
@@ -711,7 +867,7 @@
       "id": "Packer02",
       "kind": "machine",
       "cell": [
-        90,
+        112,
         20
       ],
       "size": [
@@ -750,8 +906,8 @@
       "id": "GumMixer",
       "kind": "machine",
       "cell": [
-        53,
-        9
+        127,
+        47
       ],
       "size": [
         5,
@@ -789,8 +945,8 @@
       "id": "GumSheeter",
       "kind": "machine",
       "cell": [
-        62,
-        10
+        136,
+        48
       ],
       "size": [
         7,
@@ -823,8 +979,8 @@
       "id": "FruitFormer",
       "kind": "machine",
       "cell": [
-        72,
-        10
+        146,
+        48
       ],
       "size": [
         6,
@@ -857,8 +1013,8 @@
       "id": "GumConditioner",
       "kind": "machine",
       "cell": [
-        81,
-        10
+        155,
+        48
       ],
       "size": [
         8,
@@ -891,8 +1047,8 @@
       "id": "GumPan01",
       "kind": "machine",
       "cell": [
-        94,
-        10
+        168,
+        48
       ],
       "size": [
         4,
@@ -925,8 +1081,8 @@
       "id": "GumPan02",
       "kind": "machine",
       "cell": [
-        101,
-        10
+        175,
+        48
       ],
       "size": [
         4,
@@ -964,8 +1120,8 @@
       "id": "GumPan03",
       "kind": "machine",
       "cell": [
-        108,
-        10
+        182,
+        48
       ],
       "size": [
         4,
@@ -998,7 +1154,7 @@
       "id": "WalletPacker",
       "kind": "machine",
       "cell": [
-        99,
+        123,
         20
       ],
       "size": [
@@ -1037,7 +1193,7 @@
       "id": "BottleFiller",
       "kind": "machine",
       "cell": [
-        108,
+        134,
         20
       ],
       "size": [
@@ -1071,8 +1227,8 @@
       "id": "NutRoaster",
       "kind": "machine",
       "cell": [
-        54,
-        32
+        130,
+        59
       ],
       "size": [
         7,
@@ -1110,7 +1266,7 @@
       "id": "PouchPacker",
       "kind": "machine",
       "cell": [
-        113,
+        100,
         10
       ],
       "size": [

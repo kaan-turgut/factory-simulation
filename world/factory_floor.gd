@@ -374,6 +374,9 @@ func _build_hall() -> void:
 		for z in range(3, length, 6):
 			_draw.box(self, grid.to_world(Vector2(x, z), 0.7), Vector3(0.44, 1.56, 0.36), INK)
 	_hall.build(self, grid, layout)
+	if layout.has_hall():
+		_hall_markings()
+		return
 	var aisle_end := layout.cart_aisle_end()
 	# The walk lane between the machine rows is painted by site_models as a grey epoxy walkway.
 	var lift_z := layout.lane_z(layout.lift_lane)
@@ -396,6 +399,40 @@ func _build_hall() -> void:
 	_floor_text(grid.to_world(Vector2(30.5, 2.7), 0.04), "CHICOLETTI VAN MILLER   /   02", PALE, 0.031)
 	_floor_text(grid.to_world(Vector2(width - 12.0, 2.9), 0.04), "FORKLIFT ONLY  ›", SAFETY, 0.025)
 	_floor_text(outbound, "OUTBOUND", SAFETY, 0.025)
+	for id in [&"RawParking", &"CookedParking"]:
+		_station(id, "", PALE, false)
+	if _erp_enabled:
+		_station(&"CoatedParking", "", Color("#b88bc7"), false)
+		_floor_text(layout.center(&"CoatedParking") + Vector3(0, 0.04, 1.15), "COATED CARTS", Color("#e0b3ee"), 0.014)
+
+
+## Zoned plans: room floors, the forklift lane down the main hall and its entry to the FG store.
+func _hall_markings() -> void:
+	var grid := layout.grid
+	var epoxy := {&"process": Color("#9fb0aa"), &"storage": Color("#8d9599")}
+	for room: Dictionary in layout.rooms:
+		if not room.has("aisle"):
+			continue
+		var rect: Rect2 = room.rect
+		var tint: Color = epoxy.get(room.kind, epoxy[&"process"])
+		if room.id == &"SFGRoom":
+			tint = epoxy[&"storage"]
+		# Food-grade resin floor, laid just above the concrete slab.
+		_draw.box(self, grid.to_world(rect.get_center(), 0.008), Vector3(rect.size.x - 0.2, 0.012, rect.size.y - 0.2),
+			tint).material_override = _industrial.concrete(tint)
+	var lift_z := layout.lane_z(layout.lift_lane)
+	_strip(grid.origin.x + 1.0, grid.origin.x + grid.size.x - 1.0, lift_z, 2.64, Color("#706e5d"))
+	for x in range(2, grid.size.x - 1):
+		_draw.box(self, grid.to_world(Vector2(x, layout.lift_lane), 0.029), Vector3(0.43, 0.014, 0.057), SAFETY)
+	var entry := layout.warehouse_entry_path()
+	for index in range(1, entry.size()):
+		_drive_lane(entry[index - 1], entry[index], 1.95, 0.016)
+	_drive_lane(entry.back(), entry.back().move_toward(layout.center(&"Warehouse"), 4.0), 2.4, 0.019)
+	var hall_y := (layout.hall_band.x + layout.hall_band.y) * 0.5
+	_floor_text(grid.to_world(Vector2(30.5, layout.hall_band.y - 1.6), 0.04), "CHICOLETTI VAN MILLER   /   02", PALE, 0.031)
+	_floor_text(grid.to_world(Vector2(grid.size.x - 12.0, layout.lift_lane - 1.9), 0.04), "FORKLIFT ONLY  ›", SAFETY, 0.025)
+	_floor_text(entry.back() + Vector3(0, 0.04, -1.15), "OUTBOUND", SAFETY, 0.025)
+	_floor_text(grid.to_world(Vector2(8.0, hall_y + 2.2), 0.04), "‹  RAW MATERIALS IN", SAFETY, 0.022)
 	for id in [&"RawParking", &"CookedParking"]:
 		_station(id, "", PALE, false)
 	if _erp_enabled:
@@ -708,6 +745,9 @@ func _build_sfg_warehouse() -> void:
 			_stock.carton(stock, Vector3.ZERO, Vector3(1.8, 0.32, 1.0))
 			node.inventory_slots.append(stock)
 		return
+	if size.x >= 20 and size.y >= 20:
+		_build_sfg_room(node, Vector2(size))
+		return
 	_build_sfg_area(node, Vector2(size))
 
 
@@ -830,14 +870,137 @@ func _build_sfg_area(node: Equipment, size: Vector2) -> void:
 		label.double_sided = false
 
 
+## The semi-finished store when it fills its own room (zoned plan). Local +Z faces the hall door.
+## The tray shelving the crew works from stands at the front, within `Line.SFG_SHELF_MAX_REACH` of
+## the dock, so handling times match the smaller area; pallet racks for boxed wafers fill the back.
+func _build_sfg_room(node: Equipment, size: Vector2) -> void:
+	var k := _industrial
+	var half := size * 0.5
+	node.offset_readout(Vector3(0, 0, half.y - 1.2))
+	k.box(node, Vector3(0, 0.011, 0), Vector3(size.x - 0.06, 0.02, size.y - 0.06), k.make_surface(Color("#66787d"), 0.82, 0.0))
+	var edge := k.paint(TEAL)
+	k.box(node, Vector3(0, 0.024, -half.y + 0.08), Vector3(size.x - 0.1, 0.006, 0.1), edge)
+	for x: float in [-1.0, 1.0]:
+		k.box(node, Vector3(x * (half.x - 0.08), 0.024, 0), Vector3(0.1, 0.006, size.y - 0.1), edge)
+		k.box(node, Vector3(x * (half.x * 0.5 + 0.9), 0.024, half.y - 0.08), Vector3(half.x - 1.8, 0.006, 0.1), edge)
+	# Walk lane from the door through the middle of the room.
+	var lane := k.make_surface(Color("#7f8f86"), 0.8, 0.0)
+	for x: float in [-1.0, 1.0]:
+		k.box(node, Vector3(x * 1.3, 0.025, -1.5), Vector3(0.08, 0.006, size.y - 10.0), lane)
+	# Receiving bay in front of the dock.
+	var hatch := k.paint(SAFETY)
+	for x: float in [-1.25, 1.25]:
+		k.box(node, Vector3(x, 0.026, half.y - 1.0), Vector3(0.08, 0.006, 1.9), hatch)
+	k.box(node, Vector3(0, 0.026, half.y - 1.95), Vector3(2.58, 0.006, 0.08), hatch)
+	for index in 6:
+		k.box(node, Vector3(-1.0 + index * 0.4, 0.025, half.y - 1.0), Vector3(0.12, 0.006, 1.8), k.make_surface(Color("#8a7a4f"), 0.8, 0.0))
+
+	# Pallet racks for boxed wafers: one against the back wall, one back-to-back pair mid-room.
+	var boxed: Array[Vector3] = []
+	var rows: Array = [[-half.y + 0.75, 1.0], [-6.55, -1.0], [-5.45, 1.0]]
+	for row: Array in rows:
+		var z: float = row[0]
+		for side: float in [-1.0, 1.0]:
+			var x0 := side * 1.3
+			var x1 := side * (half.x - 0.35)
+			var low := minf(x0, x1)
+			var span := absf(x1 - x0)
+			_pallet_rack(node, low, low + span, z, 1.1, [1.35, 2.7], 3.3, 4)
+			for bay in 4:
+				for slot in 2:
+					var x := low + span * (bay + 0.27 + slot * 0.46) / 4.0
+					for level: float in [0.0, 1.38, 2.73]:
+						boxed.append(Vector3(x, level, z))
+	_sfg_holder("boxed", node, _sfg_mesh([
+		[_cube(Vector3(1.15, 0.14, 0.95)), Vector3(0, 0.07, 0), _stock.wood(Stock.WOOD)],
+		[_cube(Vector3(1.08, 0.86, 0.9)), Vector3(0, 0.57, 0), _stock.cardboard(Stock.CARTON)],
+		[_cube(Vector3(1.09, 0.03, 0.06)), Vector3(0, 1.0, 0), _stock.cardboard(Stock.CARTON.darkened(0.35))]]), boxed)
+
+	# Floor bays mid-room: cream tub pallets (left) and gum bins on dollies (right).
+	var bay_line := k.make_surface(Color("#9aa5a6"), 0.75, 0.0)
+	var tubs: Array[Vector3] = []
+	var bins: Array[Vector3] = []
+	for row in 2:
+		var z := 0.2 + row * 1.45
+		for column in 6:
+			tubs.append(Vector3(-half.x + 1.4 + column * 1.45, 0, z))
+		for column in 7:
+			bins.append(Vector3(2.6 + column * 1.25, 0, z))
+	_bay_outline(node, tubs, Vector2(1.3, 1.15), bay_line)
+	_bay_outline(node, bins, Vector2(1.1, 1.0), bay_line)
+	var tub_parts := [[_cube(Vector3(1.15, 0.14, 0.95)), Vector3(0, 0.07, 0), _stock.wood(Stock.WOOD)]]
+	for x: float in [-0.29, 0.29]:
+		for z: float in [-0.23, 0.23]:
+			tub_parts.append([_drum(0.21, 0.42), Vector3(x, 0.35, z), k.make_surface(Color("#eeeae0"), 0.55, 0.0)])
+			tub_parts.append([_drum(0.22, 0.04), Vector3(x, 0.58, z), k.paint(Color("#4f86b8"))])
+	_sfg_holder("cream", node, _sfg_mesh(tub_parts), tubs)
+	var bin_mesh := _sfg_mesh([
+		[_cube(Vector3(0.9, 0.1, 0.75)), Vector3(0, 0.09, 0), k.frame_dark],
+		[_cube(Vector3(0.82, 0.55, 0.68)), Vector3(0, 0.42, 0), k.stainless],
+		[_cube(Vector3(0.86, 0.04, 0.72)), Vector3(0, 0.71, 0), k.stainless_dark]])
+	_sfg_holder("gum", node, bin_mesh, bins)
+
+	# Front staging row, facing the dock: long-span shelving with wafer-sheet trays in the middle,
+	# where the crew puts trays away, and wire shelving with gum crates at both ends.
+	var row_z := half.y - 7.05 + 0.65 - 0.6
+	var sheets: Array[Vector3] = []
+	for cx: float in [-5.1, -1.7, 1.7, 5.1]:
+		_line.longspan_shelving(node, Vector3(cx, 0, row_z), Vector3(3.3, 2.2, 0.95), [0.3, 1.05, 1.8], [-1.6, 0.0, 1.6])
+		for level: float in [0.31, 1.06, 1.81]:
+			for x: float in [-0.8, 0.8]:
+				sheets.append(Vector3(cx + x, level, row_z))
+	_sfg_holder("sheet", node, _sfg_mesh([
+		[_cube(Vector3(1.4, 0.035, 0.85)), Vector3(0, 0.018, 0), k.stainless],
+		[_cube(Vector3(1.3, 0.3, 0.75)), Vector3(0, 0.185, 0), Stock.wafer_triplanar(Stock.COOKED)]]), sheets)
+	var crates: Array[Vector3] = []
+	for cx: float in [-(half.x - 2.4), half.x - 2.4]:
+		_line.wire_shelving(node, Vector3(cx, 0, row_z), Vector3(3.4, 1.9, 0.8), [0.25, 0.85, 1.45], [-1.65, 0.0, 1.65])
+		for level: float in [0.26, 0.86, 1.46]:
+			for x: float in [-1.2, -0.4, 0.4, 1.2]:
+				crates.append(Vector3(cx + x, level, row_z))
+	_sfg_holder("gum", node, _sfg_mesh([
+		[_cube(Vector3(0.6, 0.32, 0.5)), Vector3(0, 0.16, 0), k.paint(Color("#3f78b5"))],
+		[_cube(Vector3(0.54, 0.02, 0.44)), Vector3(0, 0.3, 0), k.make_surface(Color("#e9a6c4"), 0.6, 0.0)]]), crates)
+
+	# Front: empty tray racks, spare pallets, the clerk's desk and terminal, a platform scale.
+	for index in 2:
+		_line.wire_shelving(node, Vector3(-half.x + 1.0 + index * 1.15, 0, half.y - 1.1), Vector3(0.9, 1.55, 0.7),
+			[0.2, 0.55, 0.9, 1.25], [-0.42, 0.42])
+	for level in 4:
+		_stock.pallet_deck(node, Vector3(-half.x + 3.7, level * 0.144, half.y - 1.0), Vector2(1.2, 1.0))
+	var desk_x := half.x - 1.6
+	k.box(node, Vector3(desk_x, 0.74, half.y - 1.1), Vector3(1.4, 0.04, 0.7), k.paint(Color("#d8dcd9")))
+	for x: float in [-0.65, 0.65]:
+		for z: float in [-0.3, 0.3]:
+			k.box(node, Vector3(desk_x + x, 0.37, half.y - 1.1 + z), Vector3(0.04, 0.72, 0.04), k.frame_dark)
+	k.box(node, Vector3(desk_x - 0.2, 0.98, half.y - 1.3), Vector3(0.5, 0.32, 0.03), k.seam)
+	k.box(node, Vector3(desk_x - 0.2, 0.98, half.y - 1.28), Vector3(0.44, 0.26, 0.006), k.screen)
+	k.box(node, Vector3(desk_x + 0.4, 0.84, half.y - 1.1), Vector3(0.3, 0.16, 0.25), k.paint(Color("#3b4248")))
+	k.box(node, Vector3(2.2, 0.04, half.y - 1.0), Vector3(1.0, 0.08, 1.0), k.stainless_dark)
+	k.box(node, Vector3(2.2, 0.55, half.y - 0.45), Vector3(0.04, 1.0, 0.04), k.frame_dark)
+	k.box(node, Vector3(2.2, 1.08, half.y - 0.45), Vector3(0.28, 0.2, 0.08), k.paint(Color("#2b3236")))
+	# Hanging zone sign over the staging row, read from the door.
+	var board := Vector3(0, 4.6, row_z)
+	k.box(node, board, Vector3(5.6, 0.8, 0.1), k.paint(Color("#22313b")))
+	k.box(node, board + Vector3(0, -0.42, 0), Vector3(5.6, 0.06, 0.11), edge)
+	for x: float in [-2.5, 2.5]:
+		k.cylinder(node, board + Vector3(x, 1.2, 0), 0.012, 2.0, k.polished, Industrial.Y, 6)
+	for face: float in [1.0, -1.0]:
+		var label := _draw.sign(node, board + Vector3(0, 0.04, face * 0.056), "SEMI-FINISHED STOCK", Color("#f2f4f2"))
+		label.pixel_size = 0.0088
+		label.outline_size = 0
+		label.rotation.y = 0.0 if face > 0 else PI
+		label.double_sided = false
+
+
 ## Selective pallet rack along local X: blue frames every bay, orange beams on each level.
-func _pallet_rack(parent: Node3D, x0: float, x1: float, z: float, depth: float, beams: Array, height: float) -> void:
+func _pallet_rack(parent: Node3D, x0: float, x1: float, z: float, depth: float, beams: Array, height: float, bays := 2) -> void:
 	var k := _industrial
 	var upright := k.paint(Color("#2f5d8a"))
 	var beam := k.paint(Color("#e2752c"))
 	var guard := k.paint(SAFETY)
-	for index in 3:
-		var x := lerpf(x0, x1, index * 0.5)
+	for index in bays + 1:
+		var x := lerpf(x0, x1, float(index) / bays)
 		for side: float in [-0.5, 0.5]:
 			k.box(parent, Vector3(x, height * 0.5, z + side * depth), Vector3(0.08, height, 0.07), upright)
 		for y: float in [0.4, 1.6, 2.8]:

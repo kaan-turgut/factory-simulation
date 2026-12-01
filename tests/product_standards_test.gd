@@ -159,7 +159,7 @@ func _minimum_lot_and_yield() -> void:
 func _filled_family() -> void:
 	var line := _line()
 	var book := line.erp
-	var moved := line.layout.move(&"Cutter", Vector2i(60, 44), 0)
+	var moved := line.layout.move(&"Cutter", Vector2i(110, 58), 0)
 	_check(moved.is_empty(), "Move the cutter in the expanded hall with valid cart routes")
 	var cutter_dock := line.layout.port(&"Cutter", &"input_dock")
 	var plan := Plan.new()
@@ -361,10 +361,13 @@ func _shutter_traffic(floor_view, line: Line) -> void:
 	_check(logistics._jack_load.visible and logistics._jack_ingredients.visible and not logistics._jack_packaging.visible,
 		"The pallet jack shows ingredient sacks while stock is in transit")
 	var crossed := false
-	for tick in 280:
+	# Until the sacks reach the mezzanine (about 70 s on the aisle plan, 2 min through the zoned hall).
+	for tick in 1200:
 		line.advance(Line.STEP_SECONDS)
 		raw_room.animate(line, Line.STEP_SECONDS)
 		crossed = crossed or raw_gate.raised > 0.999
+		if crossed and raw_gate.raised == 0.0 and is_equal_approx(line.erp.stock("RM-FLOUR", "RM-STAGE"), 25.0):
+			break
 	floor_view.refresh(line)
 	_check(crossed and raw_gate.raised == 0.0, "Raw shutter opens for the pallet jack and closes after it clears")
 	_check(not logistics._jack_load.visible and is_equal_approx(line.erp.stock("RM-FLOUR", "RM-STAGE"), 25.0),

@@ -257,7 +257,7 @@ static func _restore_layout(data: Dictionary, dimensions: Vector2i, move_stockro
 			cell = Line.Layout.warehouse_cell_after_resize(cell, turns, data.size, plan.grid.size)
 		plan.objects[id] = plan.objects[id].at(cell, turns)
 	if move_stockrooms:
-		var defaults := Line.Layout.new(plan.grid.size, "", {}, plan.legacy)
+		var defaults: Line.Layout = plan.defaults()
 		if not defaults.error.is_empty():
 			plan.error = defaults.error
 			return plan

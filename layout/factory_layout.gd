@@ -59,13 +59,46 @@ var objects: Dictionary[StringName, Placement] = {}
 ## Equipment that joined the master data after a saved layout was written.
 var appended: Array[StringName] = []
 var reserved: Array[Rect2i] = []
+## Walled rooms off the main hall (zoned plans). Each: id, name, kind, rect (Rect2, grid cells),
+## aisle (the room's cart lane, grid y), doors (Vector2(center x, width)) on the hall-side wall,
+## door_y (that wall's grid y) and walls (which sides are walled). Empty for aisle plans.
+var rooms: Array[Dictionary] = []
+## Grid y span of the main transfer hall, or ZERO when the plan has none.
+var hall_band := Vector2.ZERO
+var _room_rows: Array = []
+var _walls: Array[Rect2] = []
+## Wall runs for the 3D view: [from, to] in grid coordinates, already cut at doors.
+var wall_runs: Array = []
 var _route_obstacles := {}
 var _cart_blockers := {}
 var _approaches := {}
 
 
-func _init(dimensions: Vector2i = Vector2i.ZERO, directory: String = "", snapshot: Dictionary = {}, legacy_plan: bool = false) -> void:
-	error = _load(dimensions, directory, snapshot, legacy_plan)
+func _init(dimensions: Vector2i = Vector2i.ZERO, directory: String = "", snapshot: Dictionary = {}, legacy_plan: bool = false,
+		plan_name: String = "") -> void:
+	error = _load(dimensions, directory, snapshot, legacy_plan, plan_name)
+
+
+## The master data file holding a plan's default placements.
+static func plan_file(plan_name: String, legacy_plan: bool = false) -> String:
+	if legacy_plan:
+		return "factory_layout_legacy"
+	return "factory_layout_aisle" if plan_name.begins_with("aisle") else "factory_layout"
+
+
+static func _read_plan(plan_name: String, legacy_plan: bool, directory: String) -> Dictionary:
+	var file := plan_file(plan_name, legacy_plan)
+	var result := Master.read(file, directory)
+	if not result.error.is_empty() and file == "factory_layout_aisle":
+		# Test master data folders may hold only the current plan.
+		result = Master.read("factory_layout", directory)
+	return result
+
+
+## A fresh copy of this plan's default placements (the Default button, save refits).
+func defaults() -> RefCounted:
+	var definition: GDScript = get_script()
+	return definition.new(grid.size, "", {}, legacy, plan_id)
 
 
 static func warehouse_cell_after_resize(cell: Vector2i, turns: int, previous: Vector2i, current: Vector2i) -> Vector2i:
@@ -76,9 +109,9 @@ static func warehouse_cell_after_resize(cell: Vector2i, turns: int, previous: Ve
 	return cell + Vector2i(current.x - previous.x, 0)
 
 
-func _load(dimensions: Vector2i, directory: String, snapshot: Dictionary, legacy_plan: bool = false) -> String:
-	var file := "factory_layout_legacy" if legacy_plan else "factory_layout"
-	var result := Master.read(file, directory) if snapshot.is_empty() else {"error": "", "data": snapshot}
+func _load(dimensions: Vector2i, directory: String, snapshot: Dictionary, legacy_plan: bool = false, plan_name: String = "") -> String:
+	var file := plan_file(plan_name, legacy_plan)
+	var result := _read_plan(plan_name, legacy_plan, directory) if snapshot.is_empty() else {"error": "", "data": snapshot}
 	if not result.error.is_empty():
 		return result.error
 	if not result.data is Dictionary or not _numbers(result.data.get("size"), 2, true, 1) or not result.data.get("objects") is Array:
@@ -88,6 +121,9 @@ func _load(dimensions: Vector2i, directory: String, snapshot: Dictionary, legacy
 	var problem := _read_lanes(data, legacy)
 	if not problem.is_empty():
 		return problem
+	problem = _read_rooms(data)
+	if not problem.is_empty():
+		return problem
 	var configured := Vector2i(int(data.size[0]), int(data.size[1]))
 	if snapshot.is_empty() and configured != configured.max(MIN_SIZE):
 		return "factory_layout.json size: too small for factory aisles."
@@ -95,7 +131,7 @@ func _load(dimensions: Vector2i, directory: String, snapshot: Dictionary, legacy
 	var width := grid.size.x
 	var definitions: Array = data.objects.duplicate(true)
 	if not snapshot.is_empty():
-		var defaults := Master.read("factory_layout_legacy" if legacy else "factory_layout", directory)
+		var defaults := _read_plan(plan_id, legacy, directory)
 		if not defaults.error.is_empty():
 			return defaults.error
 		var missing := false
@@ -115,7 +151,7 @@ func _load(dimensions: Vector2i, directory: String, snapshot: Dictionary, legacy
 			width = grid.size.x
 	var sfg_upgrade := {}
 	if not snapshot.is_empty() and not legacy:
-		sfg_upgrade = _sfg_area_upgrade(definitions, directory)
+		sfg_upgrade = _sfg_area_upgrade(definitions, directory, plan_id)
 	for row in definitions:
 		if not row is Dictionary or not row.get("id") is String or row.id.is_empty() or objects.has(StringName(row.id)):
 			return "factory_layout.json: missing or duplicate equipment ID."
@@ -202,6 +238,12 @@ func _read_lanes(data: Dictionary, legacy_plan: bool) -> String:
 			if not Master.number(lanes[key], 1.0, 1000.0):
 				return "factory_layout.json lanes.%s: expected a position in metres." % key
 			_lane_extras[key] = float(lanes[key])
+	hall_band = Vector2.ZERO
+	if lanes.has("hall"):
+		if not _numbers(lanes.hall, 2, false) or float(lanes.hall[1]) <= float(lanes.hall[0]):
+			return "factory_layout.json lanes.hall: expected [first y, last y] of the main hall."
+		hall_band = Vector2(float(lanes.hall[0]), float(lanes.hall[1]))
+		_lane_extras["hall"] = lanes.hall.duplicate()
 	if lanes.has("reserved"):
 		if not lanes.reserved is Array:
 			return "factory_layout.json lanes.reserved: expected rectangles."
@@ -211,6 +253,93 @@ func _read_lanes(data: Dictionary, legacy_plan: bool) -> String:
 		_lane_extras["reserved"] = lanes.reserved.duplicate(true)
 	plan_id = String(data.get("plan", "aisle"))
 	return ""
+
+
+const ROOM_WALL := 0.2
+## Doors at least this wide take the forklift.
+const LIFT_DOOR := 4.0
+
+
+func _read_rooms(data: Dictionary) -> String:
+	rooms = []
+	_room_rows = []
+	_walls = []
+	wall_runs = []
+	if not data.has("rooms"):
+		return ""
+	if not data.rooms is Array or hall_band == Vector2.ZERO:
+		return "factory_layout.json rooms: expected a list of rooms beside lanes.hall."
+	for row in data.rooms:
+		if not row is Dictionary or not row.get("id") is String or not _numbers(row.get("rect"), 4, false):
+			return "factory_layout.json rooms: each room needs an id and a rect [x, y, width, height]."
+		var rect := Rect2(float(row.rect[0]), float(row.rect[1]), float(row.rect[2]), float(row.rect[3]))
+		var room := {"id": StringName(row.id), "name": String(row.get("name", row.id)),
+			"kind": StringName(row.get("kind", "process")), "rect": rect, "doors": [],
+			"door_y": rect.position.y if rect.position.y >= hall_band.y - 0.01 else rect.end.y, "walls": []}
+		if row.has("aisle"):
+			if not Master.number(row.aisle, rect.position.y, rect.end.y):
+				return "factory_layout.json rooms [%s].aisle: expected a grid y inside the room." % row.id
+			room["aisle"] = float(row.aisle)
+		for door in row.get("doors", []):
+			if not _numbers(door, 2, false) or float(door[0]) - float(door[1]) * 0.5 < rect.position.x \
+					or float(door[0]) + float(door[1]) * 0.5 > rect.end.x:
+				return "factory_layout.json rooms [%s].doors: expected [centre x, width] within the room." % row.id
+			room.doors.append(Vector2(float(door[0]), float(door[1])))
+		for side in row.get("walls", []):
+			if not side in ["door", "west", "east"]:
+				return "factory_layout.json rooms [%s].walls: use door, west or east." % row.id
+			room.walls.append(String(side))
+		rooms.append(room)
+		_room_rows.append(row.duplicate(true))
+		for side: String in room.walls:
+			if side == "door":
+				var cuts: Array = room.doors.duplicate()
+				cuts.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.x < b.x)
+				var start := rect.position.x
+				for door: Vector2 in cuts:
+					_wall_line(Vector2(start, room.door_y), Vector2(door.x - door.y * 0.5, room.door_y))
+					start = door.x + door.y * 0.5
+				_wall_line(Vector2(start, room.door_y), Vector2(rect.end.x, room.door_y))
+			else:
+				var x := rect.position.x if side == "west" else rect.end.x
+				_wall_line(Vector2(x, rect.position.y), Vector2(x, rect.end.y))
+	return ""
+
+
+func _wall_line(a: Vector2, b: Vector2) -> void:
+	if a.distance_to(b) < 0.05:
+		return
+	wall_runs.append([a, b])
+	# Thick across the run only, so a wall ending at a neighbour's footprint does not clip it.
+	var across := Vector2(0, ROOM_WALL * 0.5) if is_equal_approx(a.y, b.y) else Vector2(ROOM_WALL * 0.5, 0)
+	var low := a.min(b) - across
+	var high := a.max(b) + across
+	_walls.append(Rect2(low, high - low))
+
+
+func has_hall() -> bool:
+	return hall_band != Vector2.ZERO
+
+
+## The room around a grid point, if it has an aisle (process and storage rooms).
+func room_at(cell: Vector2) -> Dictionary:
+	for room: Dictionary in rooms:
+		if room.has("aisle") and room.rect.has_point(cell):
+			return room
+	return {}
+
+
+## The room a stop must leave to reach `lane`: empty when the lane runs through the stop's own space.
+func _room_for_lane(point: Vector3, lane: float) -> Dictionary:
+	var room := room_at(grid.coordinates(point))
+	if room.is_empty() or (lane >= room.rect.position.y and lane <= room.rect.end.y):
+		return {}
+	return room
+
+
+## A hall lane's counterpart on a room's own aisle, keeping the small offsets between lanes.
+func _room_lane(room: Dictionary, lane: float) -> float:
+	return float(room.aisle) + clampf(lane - cart_lane, -0.45, 0.0)
 
 
 func lanes_snapshot() -> Dictionary:
@@ -236,6 +365,8 @@ func snapshot() -> Dictionary:
 	if not legacy:
 		data["lanes"] = lanes_snapshot()
 		data["plan"] = plan_id
+		if not _room_rows.is_empty():
+			data["rooms"] = _room_rows.duplicate(true)
 	return data
 
 
@@ -376,8 +507,8 @@ func supply_route(from: Vector3, target: Vector3) -> Array[Vector3]:
 ## Saves from before the shared SFG area carry the original 7 x 3 m rack at its fixed spot. Swap in
 ## the current default area (same dock) and return the old row, so the caller can restore it if
 ## the larger area would collide with something the player placed. Empty when nothing changes.
-func _sfg_area_upgrade(definitions: Array, directory: String) -> Dictionary:
-	var defaults := Master.read("factory_layout", directory)
+func _sfg_area_upgrade(definitions: Array, directory: String, plan_name: String) -> Dictionary:
+	var defaults := _read_plan(plan_name, false, directory)
 	if not defaults.error.is_empty():
 		return {}
 	var fresh: Dictionary = {}
@@ -454,7 +585,9 @@ func coated_cart_home(index: int) -> Vector3:
 
 
 func cart_heading(point: Vector3) -> float:
-	return 0.0 if point.z > lane_z(cart_lane) else PI
+	var room := room_at(grid.coordinates(point))
+	var lane: float = room.aisle if not room.is_empty() else cart_lane
+	return 0.0 if point.z > lane_z(lane) else PI
 
 
 func cart_body_center(point: Vector3) -> Vector3:
@@ -507,6 +640,9 @@ func warehouse_approach(index: int, plan: Dictionary = objects) -> Vector3:
 func warehouse_entry_path(plan: Dictionary = objects) -> Array[Vector3]:
 	var room: Placement = plan[&"Warehouse"]
 	var apron := _room_point(room, Vector2(0, room.size.y * 0.5 + 3.25))
+	if has_hall():
+		# The store's door opens straight onto the main hall.
+		return [Vector3(apron.x, 0, lane_z(lift_lane)), apron]
 	return [Vector3(lift_side_x(), 0, lane_z(lift_lane)), Vector3(lift_side_x(), 0, apron.z), apron]
 
 
@@ -531,19 +667,62 @@ func route(from: Vector3, to: Vector3, lane: float) -> Array[Vector3]:
 		return _floor_route(from, to, lane, 0.34 if lane == cart_lane else 0.22)
 	if from.is_equal_approx(to):
 		return []
+	if lane == lift_lane and not rooms.is_empty():
+		return _lift_route(from, to)
 	if is_equal_approx(from.x, to.x):
 		return [to]
 	var z := lane_z(lane)
 	return [Vector3(from.x, from.y, z), Vector3(to.x, to.y, z), to]
 
 
+## Forklift path between two points, through the forklift doors of the rooms they lie in.
+func _lift_route(from: Vector3, to: Vector3) -> Array[Vector3]:
+	var leaving := _room_for_lane(from, lift_lane)
+	var entering := _room_for_lane(to, lift_lane)
+	if not leaving.is_empty() and not entering.is_empty() and leaving.id == entering.id:
+		var z := lane_z(_room_lane(leaving, lift_lane))
+		return [Vector3(from.x, 0, z), Vector3(to.x, 0, z), to]
+	if leaving.is_empty() and entering.is_empty() and is_equal_approx(from.x, to.x):
+		return [to]
+	var path := _lift_leg(from, leaving, false)
+	path.append_array(_lift_leg(to, entering, true))
+	path.append(to)
+	return path
+
+
+## From a point to the hall's lift lane (reversed when `entering`): straight across for points in the
+## hall, else along the room's aisle to its nearest forklift door and out.
+func _lift_leg(point: Vector3, room: Dictionary, entering: bool) -> Array[Vector3]:
+	var hall := lane_z(lift_lane)
+	if room.is_empty():
+		return [Vector3(point.x, 0, hall)]
+	var inner := lane_z(_room_lane(room, lift_lane))
+	var door := grid.to_world(Vector2(_lift_door(room, grid.coordinates(point).x), 0)).x
+	var leg: Array[Vector3] = [Vector3(point.x, 0, inner), Vector3(door, 0, inner), Vector3(door, 0, hall)]
+	if entering:
+		leg.reverse()
+	return leg
+
+
+func _lift_door(room: Dictionary, x: float) -> float:
+	var best := INF
+	var wide := false
+	for door: Vector2 in room.doors:
+		var fits := door.y >= LIFT_DOOR - 0.01
+		if (fits and not wide) or (fits == wide and absf(door.x - x) < absf(best - x)):
+			best = door.x
+			wide = fits
+	return best if is_finite(best) else x
+
+
 func lift_to_slot(from: Vector3, index: int, plan: Dictionary = objects) -> Array[Vector3]:
 	var target := warehouse_approach(index, plan)
 	var room: Placement = plan[&"Warehouse"]
 	if WarehouseRoom.high_bay(room.size):
-		var path := warehouse_entry_path(plan)
-		path.push_front(Vector3(from.x, 0, lane_z(lift_lane)))
-		var row := WarehouseRoom.finished_slot(room.size, index)
+		var path := _lift_leg(from, _room_for_lane(from, lift_lane), false)
+		path.append_array(warehouse_entry_path(plan))
+		# Upper rack levels share their ground position's aisle.
+		var row := WarehouseRoom.finished_slot(room.size, index % warehouse_position_count(plan))
 		var aisle := row.y + WarehouseRoom.FG_APPROACH + WarehouseRoom.FG_TURN_AHEAD
 		path.append(_room_point(room, Vector2(0, aisle)))
 		path.append(_room_point(room, Vector2(row.x, aisle)))
@@ -739,6 +918,11 @@ func _validate_footprint(item: Placement, plan: Dictionary) -> String:
 	var reason := Rules.validate(grid, item, plan, reserved)
 	if not reason.is_empty():
 		return reason
+	if is_zero_approx(item.elevation):
+		var body := Rect2(item.footprint()).grow(-0.02)
+		for wall: Rect2 in _walls:
+			if body.intersects(wall):
+				return "Footprint crosses a room wall."
 	if is_zero_approx(item.elevation) and item.kind in [&"machine", &"storage"]:
 		for leg: Rect2 in _platform_supports(plan):
 			if Rect2(item.footprint()).intersects(leg):
@@ -862,7 +1046,41 @@ func _lane_clear(points: Array[Vector3], lane: float, radius: float, blockers: D
 	return _path_clear(Vector3(low, 0, z), [Vector3(high, 0, z)], radius, blockers)
 
 
-func _aisle_approach(point: Vector3, lane: float, radius: float, blockers: Dictionary) -> Array[Vector3]:
+## `toward_x` (grid x) is where the trip continues along the lane: doors are then ranked by the
+## whole detour, not only by how close they are to the stop.
+func _aisle_approach(point: Vector3, lane: float, radius: float, blockers: Dictionary, toward_x: float = NAN) -> Array[Vector3]:
+	var room := _room_for_lane(point, lane)
+	if room.is_empty():
+		return _approach_core(point, lane, radius, blockers)
+	# Inside a walled room: straight out when a door lines up, else along the room's aisle to a door.
+	var ignore := [point] if blockers.has(point) else []
+	var junction := Vector3(point.x, point.y, lane_z(lane))
+	if _path_clear(point, [junction], radius, blockers, ignore):
+		return [junction]
+	var inner := _room_lane(room, lane)
+	var inside := _approach_core(point, inner, radius, blockers)
+	if inside.is_empty():
+		return _grid_approach(point, lane, radius, blockers, ignore)
+	var join: Vector3 = inside.back()
+	var join_x := grid.coordinates(join).x
+	var doors: Array = room.doors.duplicate()
+	var cost := func(door: Vector2) -> float:
+		return absf(door.x - join_x) + (absf(door.x - toward_x) if not is_nan(toward_x) else 0.0)
+	doors.sort_custom(func(a: Vector2, b: Vector2) -> bool: return cost.call(a) < cost.call(b))
+	for door: Vector2 in doors:
+		if door.y < radius * 2.0 + 0.1:
+			continue
+		var path := inside.duplicate()
+		var at_door := grid.to_world(Vector2(door.x, inner), point.y)
+		if not at_door.is_equal_approx(join):
+			path.append(at_door)
+		path.append(grid.to_world(Vector2(door.x, lane), point.y))
+		if _path_clear(point, path, radius, blockers, ignore):
+			return path
+	return _grid_approach(point, lane, radius, blockers, ignore)
+
+
+func _approach_core(point: Vector3, lane: float, radius: float, blockers: Dictionary) -> Array[Vector3]:
 	var aisle_z := lane_z(lane)
 	var junction := Vector3(point.x, point.y, aisle_z)
 	# Cart stops are keyed by their world coordinates. A cart can enter its own stop.
@@ -975,10 +1193,15 @@ func _floor_route(from: Vector3, to: Vector3, lane: float, radius: float) -> Arr
 		_cart_blockers = _route_obstacles.duplicate()
 		_cart_blockers.merge(_dock_areas(_dock_points(objects)))
 	var blockers := _route_obstacles if lane == supply_lane else _cart_blockers
-	if from.x == to.x and (lane != cart_lane or ((from.z > to.z) == (to.z < lane_z(lane)))) 			and _path_clear(from, [to], radius, blockers, [from, to]):
+	var carts := lane == cart_lane
+	var room := _room_for_lane(from, lane)
+	if not room.is_empty() and room.id == _room_for_lane(to, lane).get("id", &""):
+		# Both ends in the same room: stay on its own aisle.
+		lane = _room_lane(room, lane)
+	if from.x == to.x and (not carts or ((from.z > to.z) == (to.z < lane_z(lane)))) 			and _path_clear(from, [to], radius, blockers, [from, to]):
 		return [to]
-	var departure := _cached_approach(from, lane, radius, blockers)
-	var arrival := _cached_approach(to, lane, radius, blockers)
+	var departure := _cached_approach(from, lane, radius, blockers, grid.coordinates(to).x)
+	var arrival := _cached_approach(to, lane, radius, blockers, grid.coordinates(from).x)
 	if departure.is_empty() or arrival.is_empty():
 		return []
 	var result := departure.duplicate()
@@ -988,13 +1211,15 @@ func _floor_route(from: Vector3, to: Vector3, lane: float, radius: float) -> Arr
 	return result
 
 
-func _cached_approach(point: Vector3, lane: float, radius: float, blockers: Dictionary) -> Array[Vector3]:
+func _cached_approach(point: Vector3, lane: float, radius: float, blockers: Dictionary, toward_x: float = NAN) -> Array[Vector3]:
 	if not _approaches.has(lane):
 		_approaches[lane] = {}
 	var points: Dictionary = _approaches[lane]
-	if not points.has(point):
-		points[point] = _aisle_approach(point, lane, radius, blockers)
-	return points[point]
+	# Door choice depends on where the trip goes, so walled-room stops are cached per destination.
+	var key: Variant = point if _room_for_lane(point, lane).is_empty() else [point, snappedf(toward_x, 0.5)]
+	if not points.has(key):
+		points[key] = _aisle_approach(point, lane, radius, blockers, toward_x)
+	return points[key]
 
 
 func _obstacles(plan: Dictionary) -> Dictionary:
@@ -1014,6 +1239,8 @@ func _obstacles(plan: Dictionary) -> Dictionary:
 	var supports := _platform_supports(plan)
 	for index in supports.size():
 		result[StringName("PlatformSupport%d" % index)] = supports[index]
+	for index in _walls.size():
+		result[StringName("RoomWall%d" % index)] = _walls[index]
 	result[&"PackagingWIP"] = _local_area(plan[&"PackagingWIP"], Vector3(1.05, 0, 0.35), Vector2(3.4, 1.25))
 	result[&"Palletizer"] = _local_area(plan[&"Palletizer"], Vector3(-0.66, 0, 2.0), Vector2(6.7, 1.5))
 	for index in PALLET_BAYS:

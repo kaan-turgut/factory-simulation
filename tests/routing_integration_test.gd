@@ -136,7 +136,8 @@ func _parallel() -> void:
 	var raw_destinations := {}
 	var cooked_destinations := {}
 	var snapshot := {}
-	for tick in 12000:
+	# The zoned plan hauls between rooms through the main hall: about 13,200 steps here.
+	for tick in 20000:
 		line.advance(Line.STEP_SECONDS)
 		if tick % 4 == 0:
 			var coated := 0.0

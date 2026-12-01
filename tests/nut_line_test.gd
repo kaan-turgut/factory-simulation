@@ -127,7 +127,8 @@ func _allergen_clean() -> void:
 
 func _older_save() -> void:
 	# A save written before the nut family: catalog, ledger locations and layout rows removed.
-	var line := Line.new(Line.Layout.new())
+	# Saves from before this family are on the aisle plan.
+	var line := Line.new(Line.Layout.new(Vector2i.ZERO, "", {}, false, "aisle-v1"))
 	line.enable_erp()
 	var data := Save.snapshot(line)
 	for field in ["materials", "boms", "routings", "production_versions", "standards"]:
