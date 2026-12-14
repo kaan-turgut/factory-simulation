@@ -29,7 +29,8 @@ var _last_clearance := Rect2i()
 var _last_selection_y := -1.0
 
 
-func configure(factory_grid: Grid, deck: Placement) -> void:
+## `deck` is a raised platform whose cells get their own grid layer, or null.
+func configure(factory_grid: Grid, deck: Placement = null) -> void:
 	grid = factory_grid
 	name = "GridOverlay"
 	_line_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -47,9 +48,10 @@ func configure(factory_grid: Grid, deck: Placement) -> void:
 	_fill.hide()
 	_lines.surface_begin(Mesh.PRIMITIVE_LINES)
 	_grid_lines(grid.bounds(), 0.055)
-	_grid_lines(deck.footprint(), deck.elevation + 0.025)
+	if deck != null:
+		_grid_lines(deck.footprint(), deck.elevation + 0.025)
 	_lines.surface_end()
-	_build_boundary_labels(deck.footprint())
+	_build_boundary_labels(deck.footprint() if deck != null else Rect2i())
 	_grid_layer.hide()
 
 
@@ -209,7 +211,7 @@ func _build_boundary_labels(deck: Rect2i) -> void:
 	_label(draw, Vector2(0.9, 0.6), 1.28, "(0, 0)")
 	for x in _ticks(grid.size.x):
 		_label(draw, Vector2(x, 0.42), 1.26, "X%d" % x)
-		if x < grid.size.x and (x < deck.position.x or x > deck.end.x):
+		if x < grid.size.x and (deck.size == Vector2i.ZERO or x < deck.position.x or x > deck.end.x):
 			_label(draw, Vector2(x, grid.size.y - 0.42), 1.9, "X%d" % x)
 	for z in _ticks(grid.size.y):
 		_label(draw, Vector2(0.47, z), 1.52, "Z%d" % z)

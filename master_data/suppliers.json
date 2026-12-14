@@ -2,7 +2,9 @@
 	{
 		"codes": [
 			"RM-FLOUR",
-			"RM-SUGAR"
+			"RM-SUGAR",
+			"RM-SODA",
+			"RM-SALT"
 		],
 		"id": "SUP-01",
 		"lead": 60.0,
@@ -32,7 +34,8 @@
 			"RM-WATER",
 			"RM-FAT",
 			"RM-MILK",
-			"RM-VANILLA"
+			"RM-VANILLA",
+			"RM-LECITHIN"
 		],
 		"id": "SUP-03",
 		"lead": 60.0,

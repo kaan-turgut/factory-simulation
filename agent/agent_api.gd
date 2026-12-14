@@ -4,10 +4,13 @@ extends RefCounted
 ## Every action goes through the same ERP functions the terminal buttons call, so an agent
 ## plays by the same rules as a human planner. Observations are compact summaries.
 ##
-## Headless: the API owns its line, and `advance`/`run_until` simulate instantly and deterministically.
-## Live: `attach` binds the API to the factory shown in the game. Time commands then play the
-## simulation on screen and reply when they finish (handle returns {"pending": true} and the reply
-## comes from `live_step`). With `agent_paced`, the game pauses again after each time command.
+## Agents never control time. Whatever an agent connects to (the headless server or the live game),
+## the clock is locked: it runs on its own at AGENT_SPEED simulated seconds per real second, and the
+## commands that move, pause, rewind or restart it (CLOCK_COMMANDS) are hidden and refused. The owner
+## of the clock reports played time through `clock_step`, which records events and machine states.
+##
+## Tests and dev tools that build the API directly keep an unlocked clock: `advance`/`run_until`
+## then simulate instantly and deterministically, and snapshots allow what-if replays.
 
 const Line = preload("res://simulation/production_line.gd")
 const Plan = preload("res://erp/mrp.gd")
@@ -19,6 +22,11 @@ const Instances = preload("res://erp/instances.gd")
 const SAMPLE_SECONDS := 1.0
 const MAX_ADVANCE := 7.0 * 86400.0
 const DEFAULT_STOPS := ["order_completed", "po_received", "po_late", "demand_due_unmet"]
+## Simulated seconds per real second whenever agents are connected.
+const AGENT_SPEED := 5
+## Commands that start, move, rewind or retime the clock. Refused while the clock is locked.
+const CLOCK_COMMANDS := ["load_scenario", "advance", "run_until", "snapshot", "restore"]
+const MAX_EVENTS_REPLY := 200
 const EVENT_KINDS := ["order_released", "order_started", "order_completed", "po_received", "po_late", "demand_met", "demand_due_unmet"]
 
 var line: Line
@@ -29,12 +37,10 @@ var demand_met_at := {}
 var decisions: Array[Dictionary] = []
 var events: Array[Dictionary] = []
 var live := false
-var agent_paced := true
-## Live callbacks into the game: a replaced line, play/pause and speed changes.
+## True while agents are served: time runs on its own at AGENT_SPEED (see lock_clock).
+var clock_locked := false
+## Live callback into the game when the shown line is replaced (a scenario loaded at startup).
 var on_line_replaced := Callable()
-var on_playing := Callable()
-var on_speed := Callable()
-var _job := {}
 var _snapshots := {}
 var _order_status := {}
 var _po_status := {}
@@ -57,6 +63,8 @@ var COMMANDS := {
 	"demands": {"description": "Customer demands with coverage and lateness.", "args": {}},
 	"schedule": {"description": "Planned and running orders per work center in time order (the Gantt).", "args": {}},
 	"work_centers": {"description": "Current state and cumulative time breakdown per work center (working, setup, starved, blocked, handling, no_work).", "args": {}},
+	"events": {"description": "Events since a simulated time, oldest first (order released/started/completed, PO received or late, demand met or due unmet). Time runs on its own, so call this to see what happened while you were thinking.",
+		"args": {"since": "optional number: simulated seconds, default 0", "kinds": "optional array: any of " + ", ".join(EVENT_KINDS)}},
 	"journal": {"description": "Latest stock movements.", "args": {"limit": "optional int: default 30"}},
 	"run_mrp": {"description": "Run MRP. Returns planned orders (PLO numbers; firmed ones are kept unchanged), exception messages and per-material coverage. Creates no production or purchase orders.", "args": {}},
 	"mrp_material": {"description": "Stock/requirements list for one material from the last MRP run: dated stock, requirements, receipts and planned orders with the running available quantity and exceptions.",
@@ -93,8 +101,7 @@ var COMMANDS := {
 	"run_until": {"description": "Run until one of the stop events happens or max_seconds pass.",
 		"args": {"max_seconds": "number", "stop_on": "optional array: any of " + ", ".join(EVENT_KINDS) + "; default " + ", ".join(DEFAULT_STOPS)}},
 	"snapshot": {"description": "Save the whole simulation state in memory under a name, for what-if experiments.", "args": {"name": "string"}},
-	"restore": {"description": "Go back to a named snapshot, discarding everything since. In live mode the game view rewinds too.", "args": {"name": "string"}},
-	"set_speed": {"description": "Live mode: game speed while time commands run (1, 5, 20 or 60x). Headless runs ignore it.", "args": {"multiplier": "int"}},
+	"restore": {"description": "Go back to a named snapshot, discarding everything since.", "args": {"name": "string"}},
 	"save_instance": {"description": "Save this run as a new named simulation instance. The player can continue it from the game's opening page. With a path, write a save file there instead.",
 		"args": {"name": "optional string: instance name, default 'Agent run' plus the date", "path": "optional string: user:// or absolute file path"}},
 	"score": {"description": "Service level, lateness, finished boxes, working share per work center and purchase spend so far.", "args": {}},
@@ -110,16 +117,17 @@ func _init(existing: Line = null) -> void:
 		attach(existing)
 
 
-## Bind to a line the game owns and shows. The game drives time; call live_step after each frame.
+## Bind to a line the game owns and shows. The game drives time and calls clock_step each frame;
+## a live API always serves agents, so its clock is locked.
 func attach(existing: Line) -> void:
 	live = true
 	line = existing
 	plan = Plan.new()
-	_job = {}
 	monitor.reset()
 	demand_met_at.clear()
 	_demand_flagged.clear()
 	_remember_statuses()
+	lock_clock()
 
 
 func handle(request: Dictionary) -> Dictionary:
@@ -130,10 +138,8 @@ func handle(request: Dictionary) -> Dictionary:
 	if line == null or not line.validation_error.is_empty():
 		if command != "load_scenario" and command != "describe":
 			return {"ok": false, "error": "The simulation is not valid: " + (line.validation_error if line else "no line")}
-	if live and command in ["advance", "run_until"]:
-		return _start_job(command, args)
-	if live and not _job.is_empty() and command in ["load_scenario", "restore"]:
-		return {"ok": false, "error": "A time command is still running."}
+	if clock_locked and command in CLOCK_COMMANDS:
+		return {"ok": false, "error": "Time runs on its own at %dx. Agents cannot move, pause, rewind or restart it." % AGENT_SPEED}
 	var result: Variant = call("_cmd_" + command, args)
 	var response: Dictionary = result if result is Dictionary else {"result": result}
 	if not response.has("ok"):
@@ -153,12 +159,13 @@ func _new_line() -> void:
 		if live:
 			line = previous
 		return
-	if live:
-		line.multiplier = previous.multiplier
-		_replaced()
+	if clock_locked:
+		_run_clock()
 	else:
 		line.multiplier = 1
 		line.set_playing(true)
+	if live:
+		_replaced()
 	plan = Plan.new()
 	monitor.reset()
 	demand_met_at.clear()
@@ -170,8 +177,20 @@ func _new_line() -> void:
 
 
 func _cmd_describe(_args: Dictionary) -> Dictionary:
-	return {"commands": COMMANDS, "units": "Time in simulated seconds from the simulation start. FG quantities in boxes, others in kg or each.",
-		"scenario": scenario.get("name", "default")}
+	var listed := COMMANDS
+	if clock_locked:
+		listed = COMMANDS.duplicate()
+		for command in CLOCK_COMMANDS:
+			listed.erase(command)
+	return {"commands": listed, "units": "Time in simulated seconds from the simulation start. FG quantities in boxes, others in kg or each.",
+		"scenario": scenario.get("name", "default"), "clock": _clock_info()}
+
+
+func _clock_info() -> Dictionary:
+	if clock_locked:
+		return {"locked": true, "speed": AGENT_SPEED,
+			"note": "Time runs on its own at %d simulated seconds per real second and never pauses. Agents cannot control it." % AGENT_SPEED}
+	return {"locked": false, "note": "Time moves only with advance or run_until."}
 
 
 func _cmd_load_scenario(args: Dictionary) -> Dictionary:
@@ -254,7 +273,7 @@ func _cmd_status(_args: Dictionary) -> Dictionary:
 		if not order.is_empty():
 			running.append({"center": center.id, "order": order.id, "code": order.code, "state": line.work_center_status(StringName(center.equipment))})
 	return {"scenario": scenario.get("name", "default"), "horizon_seconds": scenario.get("horizon_seconds", 0),
-		"mode": "live" if live else "headless", "playing": line.playing, "speed": line.multiplier,
+		"mode": "live" if live else "headless", "clock": _clock_info(), "playing": line.playing, "speed": line.multiplier,
 		"orders_by_status": counts, "open_purchase_orders": open_po, "auto_release": line.erp.auto_release,
 		"stage_overlap": Schedule.overlap_enabled(line.erp.catalog),
 		"process_time_buffer": float(line.erp.catalog.scheduling.get("process_time_buffer", 0.0)),
@@ -436,7 +455,7 @@ func _cmd_work_centers(_args: Dictionary) -> Dictionary:
 		row.merge(monitor.report(center.id))
 		rows.append(row)
 	return {"observed_seconds": _t(monitor.observed), "work_centers": rows,
-		"buckets": "working=producing, setup=changeover, starved=has order but waits for input/material/carts, blocked=output full or waiting for pickup, handling=oven loading/unloading, no_work=no order assigned"}
+		"buckets": "working=producing, setup=changeover, starved=has order but waits for input/material/carts, blocked=output full or waiting for pickup, handling=loading or unloading carts, no_work=no order assigned"}
 
 
 func _cmd_journal(args: Dictionary) -> Dictionary:
@@ -692,79 +711,43 @@ func _remember_statuses() -> void:
 			_po_late[po.id] = true
 
 
-# --- Live time ---------------------------------------------------------------
+# --- Locked clock ------------------------------------------------------------
 
-func _start_job(command: String, args: Dictionary) -> Dictionary:
-	if not _job.is_empty():
-		return {"ok": false, "error": "Another time command is still running."}
-	var limit := float(args.get("seconds" if command == "advance" else "max_seconds", 3600 if command == "run_until" else 0))
-	if not is_finite(limit) or limit <= 0.0 or limit > MAX_ADVANCE:
-		return {"ok": false, "error": "The time span must be between 0 and %d seconds." % MAX_ADVANCE}
-	var stops: Array = args.get("stop_on", DEFAULT_STOPS) if command == "run_until" else []
-	for kind in stops:
+## Serve agents: from now on time runs on its own at AGENT_SPEED and agents cannot change it.
+func lock_clock() -> void:
+	clock_locked = true
+	_run_clock()
+
+
+func _run_clock() -> void:
+	line.set_multiplier(AGENT_SPEED)
+	line.set_playing(true)
+
+
+## Account for simulated time the clock owner just played (the game each frame, the headless
+## server each loop): sample machine states and record events.
+func clock_step(seconds: float) -> void:
+	if seconds <= 0.0 or line == null or line.erp == null:
+		return
+	monitor.sample(line, seconds)
+	events.append_array(_detect_events())
+
+
+func _cmd_events(args: Dictionary) -> Dictionary:
+	var since := float(args.get("since", 0.0))
+	var kinds: Array = args.get("kinds", EVENT_KINDS) if args.get("kinds") is Array else EVENT_KINDS
+	for kind in kinds:
 		if kind not in EVENT_KINDS:
-			return {"ok": false, "error": "Unknown stop event %s." % kind}
-	if not line.playing:
-		_set_playing(true)
-	if not line.playing:
-		return {"ok": false, "error": "The game cannot play right now. Leave Build Mode and try again."}
-	_job = {"command": command, "start": line.erp.now, "end": line.erp.now + limit, "stops": stops, "found": []}
-	_log(command, {"args": args})
-	return {"pending": true}
-
-
-## Live mode: account for simulated time the game just played. Returns the reply of a finished
-## time command, or an empty dictionary.
-func live_step(seconds: float) -> Dictionary:
-	if seconds > 0.0:
-		monitor.sample(line, seconds)
-		var fresh := _detect_events()
-		events.append_array(fresh)
-		if not _job.is_empty():
-			_job.found.append_array(fresh)
-	if _job.is_empty():
-		return {}
-	var stopped: bool = _job.found.any(func(event: Dictionary) -> bool: return event.kind in _job.stops)
-	if not stopped and line.erp.now < _job.end - 1e-6:
-		return {}
-	var reply := {"ok": true, "advanced": _t(line.erp.now - _job.start), "events": _job.found, "now": _t(line.erp.now)}
-	if _job.command == "run_until":
-		reply.stopped_by_event = stopped
-	_job = {}
-	if agent_paced:
-		_set_playing(false)
-	return reply
-
-
-func busy() -> bool:
-	return not _job.is_empty()
-
-
-func _set_playing(enabled: bool) -> void:
-	if on_playing.is_valid():
-		on_playing.call(enabled)
-	else:
-		line.set_playing(enabled)
+			return {"error": "Unknown event %s. Use %s." % [kind, ", ".join(EVENT_KINDS)]}
+	var found := events.filter(func(event: Dictionary) -> bool: return float(event.time) > since and event.kind in kinds)
+	var dropped := maxi(0, found.size() - MAX_EVENTS_REPLY)
+	return {"since": _t(since), "events": found.slice(dropped), "omitted_older": dropped}
 
 
 func _replaced() -> void:
-	_job = {}
 	_remember_statuses()
 	if on_line_replaced.is_valid():
 		on_line_replaced.call(line)
-
-
-func _cmd_set_speed(args: Dictionary) -> Dictionary:
-	var value := int(args.get("multiplier", 0))
-	if value not in Line.SPEEDS:
-		return {"error": "Use one of %s." % str(Line.SPEEDS)}
-	if not live:
-		return {"speed": value, "note": "Headless runs simulate instantly; speed only matters in live mode."}
-	if on_speed.is_valid():
-		on_speed.call(value)
-	else:
-		line.set_multiplier(value)
-	return {"speed": line.multiplier}
 
 
 func _cmd_save_instance(args: Dictionary) -> Dictionary:
@@ -802,15 +785,10 @@ func _cmd_restore(args: Dictionary) -> Dictionary:
 	var result := Save.restore(saved.line.duplicate(true))
 	if not result.error.is_empty():
 		return {"error": result.error}
-	var speed := line.multiplier
 	line = result.line
 	line.erp.auto_release = saved.auto_release
-	if live:
-		line.multiplier = speed
-		_replaced()
-	else:
-		line.multiplier = 1
-		line.set_playing(true)
+	line.multiplier = 1
+	line.set_playing(true)
 	plan = Plan.new()
 	monitor.totals = saved.monitor[0].duplicate(true)
 	monitor.statuses = saved.monitor[1].duplicate(true)
@@ -819,7 +797,7 @@ func _cmd_restore(args: Dictionary) -> Dictionary:
 	_demand_flagged = saved.flagged.duplicate()
 	_remember_statuses()
 	_log("restore", {"name": name})
-	return {"restored": name, "note": "The game view rewound to this snapshot and is paused." if live else ""}
+	return {"restored": name}
 
 
 func _cmd_score(_args: Dictionary) -> Dictionary:
@@ -927,22 +905,16 @@ func _order_row(order: Dictionary) -> Dictionary:
 
 
 func _finished_boxes() -> Dictionary:
-	var boxes := {}
-	for order in line.erp.orders.values():
-		if order.get("unit") == "box" and order.status != "Cancelled" and int(order.received) > 0:
-			boxes[order.code] = int(boxes.get(order.code, 0)) + int(order.received)
-	return boxes
+	return line.erp.finished_boxes()
 
 
 func _demand_rows() -> Array:
-	var supply := _finished_boxes()
+	var coverage: Dictionary = line.erp.demand_coverage()
 	var list: Array = line.erp.demands.values()
 	list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.due < b.due or (a.due == b.due and a.id < b.id))
 	var rows := []
 	for demand in list:
-		var have: int = supply.get(demand.code, 0)
-		var covered := mini(have, int(demand.boxes))
-		supply[demand.code] = have - covered
+		var covered: int = coverage[demand.id]
 		var met := covered >= int(demand.boxes)
 		var row := {"id": demand.id, "code": demand.code, "boxes": int(demand.boxes), "due": _t(demand.due),
 			"covered_boxes": covered, "met": met, "orders": demand.get("converted_orders", [])}

@@ -412,7 +412,9 @@ func _collect_obstacles() -> void:
 	for dock in docks:
 		_route(dock, _layout._aisle_approach(dock, _layout.cart_lane, 0.34, blockers), 1.0)
 		_route(dock, _layout._aisle_approach(dock, _layout.walk_lane, 0.22, blockers), 0.7)
-	var stops: Array[Vector3] = [_layout.supply_point("RM-WH", plan), _layout.supply_ground_point("RM-STAGE", plan)]
+	var stops: Array[Vector3] = [_layout.supply_point("RM-WH", plan)]
+	if plan.has(&"Platform"):
+		stops.append(_layout.supply_ground_point("RM-STAGE", plan))
 	for location in Layout.SUPPLY_STATIONS:
 		if plan.has(Layout.SUPPLY_STATIONS[location]):
 			stops.append(_layout.supply_point(location, plan))
@@ -533,7 +535,8 @@ func _walker_symbol(at: Vector2, along_x: bool, surface: Material) -> void:
 func _department_signs() -> void:
 	# Hanging department boards over each process area.
 	var groups := {
-		"WAFER LINE": [&"Oven", &"Oven02", &"Coater", &"Coater02", &"CreamMixer", &"Spreader", &"Cutter", &"CoolingTunnel"],
+		"WAFER LINE": [&"BatterMixer", &"BakingLine01", &"BakingLine02", &"CreamMixer", &"FillingLine", &"CoatingKitchen",
+			&"CoatingLine01", &"CoatingLine02"],
 		"PACKAGING": [&"Packer", &"Packer02", &"WalletPacker", &"BottleFiller", &"Palletizer"],
 		"CHEWING GUM & PANNING": [&"GumMixer", &"GumSheeter", &"FruitFormer", &"GumConditioner", &"GumPan01", &"GumPan02", &"GumPan03"],
 		"NUT ROASTING": [&"NutRoaster"],

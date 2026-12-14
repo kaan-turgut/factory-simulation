@@ -6,9 +6,10 @@ const Catalog = preload("res://erp/catalog.gd")
 const Operator = preload("res://simulation/operator.gd")
 const Storage = preload("res://simulation/storage.gd")
 const EPS := Storage.MASS_EPSILON
-const RAW_LOCATIONS := ["CREAM-IN", "PACK-IN-02", "RM-WH", "RM-STAGE", "COAT-IN", "COAT-IN-02", "PACK-IN", "TRANSIT",
+const RAW_LOCATIONS := ["BATTER-IN", "CREAM-IN", "TEMPER-IN", "PACK-IN-02", "RM-WH", "PACK-IN", "TRANSIT",
 	"GUM-IN", "GUM-PAN-IN", "GUM-PACK-IN", "NUT-IN", "NUT-PACK-IN"]
-const SFG_LOCATIONS := ["SFG-WH", "SFG-DECK"]
+## Semi-finished stock: the shared store and the two pipe-fed tanks (batter, tempered coating).
+const SFG_LOCATIONS := ["SFG-WH", "BATTER-TANK", "COAT-TANK"]
 const OPEN := ["Created", "Released", "In Progress"]
 const LINE := "LINE-01"
 const MATERIAL_HANDLER_ID := &"SupplyShuttle" # Stable ID in existing saves.
@@ -16,7 +17,6 @@ const MATERIAL_HANDLER_TITLE := "Material handler"
 ## Normal unladen walking pace of the material handler; a loaded pallet jack is slower.
 const MATERIAL_HANDLER_SPEED := 1.4
 
-var explicit_planning := true
 var auto_release := false
 var planning_conversions := {}
 var planned_orders := {}
@@ -39,12 +39,9 @@ var warehouse_revision := 0
 var sequence := 0
 var active_id := ""
 var scope_id := ""
-var feeder_id := ""
 var pack_id := ""
 var last_product := {}
-var coat_setup_seconds := 600.0
 var pack_setup_seconds := 300.0
-var coat_remaining := 0.0
 var pack_remaining := 0.0
 var material_handler: Operator
 var shipment := {}
@@ -52,7 +49,7 @@ var manual_shipments: Array[Dictionary] = []
 var _next_sample := 60.0
 var _next_flush := 15.0
 var _auto_release_checked := -1
-var utilization := {"Extruder": 0.0, "Coater": 0.0, "Coater02": 0.0, "Packer": 0.0}
+var utilization := {"Packer": 0.0}
 var delay_seconds := 0.0
 var warning := ""
 ## Late supplier deliveries. Each PO draws, when it is created, whether it will be late, by how much
@@ -68,9 +65,7 @@ func _init() -> void:
 	if not catalog.error.is_empty():
 		return
 	for center in catalog.work_centers.values():
-		if center.equipment == "Coater":
-			coat_setup_seconds = center.technical.setup_seconds
-		elif center.equipment == "Packer":
+		if center.equipment == "Packer":
 			pack_setup_seconds = center.technical.setup_seconds
 	for code in catalog.opening:
 		_post(code, catalog.opening[code], "", "RM-WH", "Opening", "", "Demonstration opening stock")
@@ -150,11 +145,10 @@ func journal(limit: int = 200) -> Array:
 
 
 func manual_transfer(code: String, qty: float, source: String, target: String, reason: String) -> String:
+	var stations := RAW_LOCATIONS.filter(func(location: String) -> bool: return location not in ["RM-WH", "TRANSIT"])
 	if not _quantity(code, qty) or source == target or reason.strip_edges().is_empty() \
-			or not (source in ["RM-WH", "RM-STAGE"] and target in ["RM-WH", "RM-STAGE"]):
-		return "Choose a valid external material, two locations, a quantity and a reason."
-	if target == "RM-STAGE" and catalog.materials[code].type != "ROH":
-		return "The mezzanine holds raw ingredients."
+			or not ((source == "RM-WH" and target in stations) or (target == "RM-WH" and source in stations)):
+		return "Choose a valid external material, the raw store and a station's supply staging, a quantity and a reason."
 	if minf(stock(code, source) - _planned_pickups(code, source), available(code)) + EPS < qty:
 		return "Insufficient unreserved stock."
 	if target == "RM-WH" and qty > raw_room(code) + EPS:
@@ -192,71 +186,30 @@ func _quantity(code: String, qty: float) -> bool:
 
 
 func create_order(code: String, quantity: float, start: float, priority: int, version: String = "") -> Dictionary:
-	if explicit_planning:
-		return Scheduling.create(self, code, quantity, start, priority, version)
-	var boxes := int(quantity)
-	if not is_finite(start) or start < 0.0 or boxes > 100000:
-		return {"error": "Invalid planned time or quantity."}
-	var recipe := catalog.recipe(code, boxes)
-	if not recipe.error.is_empty():
-		return recipe
-	var route := catalog.route_for(code, boxes, maxf(start, now), version)
-	if not route.error.is_empty():
-		return route
-	var id := _id("MO")
-	orders[id] = {"id": id, "code": code, "boxes": boxes, "unit": "box", "start": start,
-		"finish": start, "line": LINE, "priority": clampi(priority, 1, 9),
-		"status": "Created", "recipe": recipe, "remaining": {}, "consumed": {},
-		"dough_issued": 0.0, "packed": 0, "received": 0, "received_kg": 0.0,
-		"started": -1.0, "completed": -1.0, "warning": ""}
-	_apply_route(orders[id], route)
-	changed()
-	return {"error": "", "id": id}
+	return Scheduling.create(self, code, quantity, start, priority, version)
 
 
 func select_version(id: String, version: String) -> String:
 	var order: Dictionary = orders.get(id, {})
-	if order.is_empty() or order.status != "Created":
+	if order.is_empty() or order.status != "Created" or not order.has("stage"):
 		return "Select a created order."
-	if order.has("stage"):
-		return reschedule(id, maxf(now, order.start), version)
-	var route := catalog.route_for(order.code, order.boxes, maxf(now, order.start), version)
-	if not route.error.is_empty():
-		return route.error
-	var recipe := catalog.recipe(order.code, order.boxes)
-	if not recipe.error.is_empty():
-		return recipe.error
-	order.recipe = recipe
-	_apply_route(order, route)
-	changed()
-	return ""
+	return reschedule(id, maxf(now, order.start), version)
 
 
 func reschedule(id: String, start: float, version: String = "") -> String:
 	return Scheduling.reschedule(self, id, start, version)
 
 
-func _apply_route(order: Dictionary, route: Dictionary) -> void:
-	order.route = route
-	order.version = route.production_version
-	order.estimate = catalog.estimate(order.recipe, route)
-	order.finish = order.start + maxf(float(order.recipe.spec.lead), order.estimate + 120.0)
-
-
-## Stock of a material that is physically where a stage can draw it, before reservations.
 func accessible(order: Dictionary, code: String) -> float:
 	if not order.has("stage"):
 		return total_stock(code)
-	var locations := ["RM-WH", "RM-STAGE"]
-	match order.stage:
-		"extrude":
-			locations = ["SFG-DECK"]
-		"bake":
-			locations = ["SFG-WH"]
-		"coat":
-			locations = ["SFG-WH"] if code == order.recipe.input else ["RM-WH", order.route.operations[0].supply_location]
-		"pack", "cream", "spread", "cut", "cool", "gum_mix", "gum_form", "gum_condition", "gum_coat", "nut_roast":
-			locations = ["SFG-WH"] if code in order.recipe.get("internals", [order.recipe.input]) else ["RM-WH", order.route.operations[0].supply_location]
+	# Semi-finished inputs come from where their stage receives them (SFG-WH or a pipe tank),
+	# purchased ones from the raw store and the station's supply staging.
+	var locations := ["RM-WH"]
+	if code in order.recipe.get("internals", [order.recipe.input]):
+		locations = [catalog.materials[code].location]
+	elif not String(order.route.operations[0].get("supply_location", "")).is_empty():
+		locations.append(order.route.operations[0].supply_location)
 	var total := 0.0
 	for location in locations:
 		total += stock(code, location)
@@ -318,31 +271,7 @@ func release(id: String) -> String:
 		return "The manufactured material is inactive."
 	if order.has("stage"):
 		return _release_stage(order)
-	if explicit_planning:
-		return "This legacy order uses the old combined route. Cancel it and schedule independent stages."
-	var route := catalog.route_for(order.code, order.boxes, maxf(now, order.start), order.get("version", ""))
-	if not route.error.is_empty():
-		return route.error
-	if route.bom_version != order.recipe.bom_version:
-		return "BOM changed. Select a production version again to confirm the updated recipe."
-	for operation in route.operations:
-		if operation.equipment == "Coater":
-			operation.technical.setup_seconds = coat_setup_seconds
-		elif operation.type == "pack":
-			operation.technical.setup_seconds = pack_setup_seconds
-	var missing := shortages(order)
-	if not missing.is_empty():
-		order.warning = "Missing " + ", ".join(PackedStringArray(missing.keys()))
-		changed()
-		return order.warning
-	_apply_route(order, route)
-	order.remaining = order.recipe.needs.duplicate()
-	for code in order.remaining:
-		reservations[code] = float(reservations.get(code, 0.0)) + float(order.remaining[code])
-	order.status = "Released"
-	order.warning = ""
-	changed()
-	return ""
+	return "This order has no stage. Cancel it and schedule independent stages."
 
 
 func _release_stage(order: Dictionary) -> String:
@@ -450,7 +379,7 @@ func transition(id: String, status: String) -> String:
 func _output_relied_on(order: Dictionary) -> String:
 	if order.status != "Released" or not order.has("stage") or catalog.materials[order.code].procurement != "In-house":
 		return ""
-	var held := stock(order.code, "SFG-WH") + stock(order.code, "SFG-DECK")
+	var held := stock(order.code, catalog.materials[order.code].location)
 	if float(reservations.get(order.code, 0.0)) > held + pending_output(order.code, order.id) + EPS:
 		var claimants := PackedStringArray()
 		for row in orders.values():
@@ -472,13 +401,50 @@ func prioritize(id: String, priority: int) -> String:
 func create_demand(code: String, boxes: int, due: float) -> Dictionary:
 	if not is_finite(due) or due < 0.0 or boxes > 100000:
 		return {"error": "Invalid requirement date or quantity."}
-	var recipe := Scheduling.recipe(catalog, code, boxes) if explicit_planning else catalog.recipe(code, boxes)
+	var recipe := Scheduling.recipe(catalog, code, boxes)
 	if not recipe.error.is_empty():
 		return recipe
 	var id := _id("DEM")
 	demands[id] = {"id": id, "code": code, "boxes": boxes, "due": due, "converted": "", "recipe": recipe}
+	_mark_met_demands()
 	changed()
 	return {"error": "", "id": id}
+
+
+## Shipping boxes received into FG-WH per finished good, from packaging orders that were not cancelled.
+func finished_boxes() -> Dictionary:
+	var boxes := {}
+	for order in orders.values():
+		if order.get("unit") == "box" and order.status != "Cancelled" and int(order.received) > 0:
+			boxes[order.code] = int(boxes.get(order.code, 0)) + int(order.received)
+	return boxes
+
+
+## Received boxes assigned to demands of the same product, earliest due first: demand id → covered boxes.
+func demand_coverage() -> Dictionary:
+	var supply := finished_boxes()
+	var list: Array = demands.values()
+	list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.due < b.due or (a.due == b.due and a.id < b.id))
+	var covered := {}
+	for demand in list:
+		var have: int = supply.get(demand.code, 0)
+		var take := mini(have, int(demand.boxes))
+		supply[demand.code] = have - take
+		covered[demand.id] = take
+	return covered
+
+
+## Stamps `met_at` on demands that became fully covered. A demand that an earlier-due demand
+## takes the boxes from loses it again.
+func _mark_met_demands() -> void:
+	var covered := demand_coverage()
+	for id in demands:
+		var demand: Dictionary = demands[id]
+		if int(covered[id]) >= int(demand.boxes):
+			if not demand.has("met_at"):
+				demand.met_at = now
+		else:
+			demand.erase("met_at")
 
 
 func purchase(supplier_id: String, code: String, qty: float) -> Dictionary:
@@ -582,6 +548,14 @@ func sfg_used() -> float:
 	return kg
 
 
+## Kilograms that still fit in a pipe tank (storage_capacity.json capacity_kg).
+func tank_room(location: String) -> float:
+	var used := 0.0
+	for quantity in balances.get(location, {}).values():
+		used += float(quantity)
+	return maxf(0.0, float(catalog.storage_capacity.get(location, {}).get("capacity_kg", 0.0)) - used)
+
+
 ## Kilograms that still fit in SFG-WH. Carts only head for the SFG dock with a load that fits.
 func sfg_room() -> float:
 	return maxf(0.0, catalog.sfg_capacity() - sfg_used())
@@ -632,7 +606,7 @@ func clock(seconds: float) -> void:
 				receive(po.id, po.qty - po.received)
 				if po.status != "Received":
 					po.dock_seconds = float(po.get("dock_seconds", 0.0)) + 1.0
-		if explicit_planning and auto_release and revision != _auto_release_checked:
+		if auto_release and revision != _auto_release_checked:
 			_auto_release_orders()
 			_auto_release_checked = revision
 	if now >= _next_flush:
@@ -641,20 +615,8 @@ func clock(seconds: float) -> void:
 
 
 func sample_kpis(line, seconds: float) -> void:
-	if line.extruder.actual_rate > EPS:
-		utilization.Extruder += seconds
 	if line.packer.actual_rate > EPS:
 		utilization.Packer += seconds
-	for id in line.coaters:
-		if line.coaters[id].actual_rate > EPS:
-			var name := String(id)
-			utilization[name] = float(utilization.get(name, 0.0)) + seconds
-	for id in line.ovens:
-		if line.ovens[id].state == line.Oven.State.COOKING:
-			utilization[String(id)] = float(utilization.get(String(id), 0.0)) + seconds
-	if explicit_planning and line.platform_crew.any(func(worker: Operator) -> bool:
-		return worker.state == Operator.State.UNLOADING) and orders.get(feeder_id, {}).get("stage") == "mix":
-		utilization.Hopper = float(utilization.get("Hopper", 0.0)) + seconds
 	for id in line.cell_machines:
 		if line.cell_machines[id].state == line.Machine.State.RUNNING:
 			utilization[String(id)] = float(utilization.get(String(id), 0.0)) + seconds
@@ -676,51 +638,6 @@ func sample_kpis(line, seconds: float) -> void:
 
 func today_kg() -> float:
 	return float(day_output.get(floori(now / 86400.0), 0.0))
-
-
-func feed_limit(waiting: float) -> float:
-	var order := active()
-	if order.is_empty():
-		return 0.0
-	var capacity := float(order.recipe.dough_target) - float(order.dough_issued)
-	if order.get("stage") == "extrude":
-		return maxf(0.0, minf(capacity, stock(order.recipe.input, "SFG-DECK")) - waiting)
-	for code in order.recipe.mix:
-		var staged := stock(code, "RM-STAGE") - _planned_pickups(code, "RM-STAGE")
-		capacity = minf(capacity, staged / float(order.recipe.mix[code]))
-	return maxf(0.0, capacity - waiting)
-
-
-func issue_dough(kg: float) -> bool:
-	var order := active()
-	if order.is_empty() or feed_limit(0.0) + EPS < kg:
-		return false
-	if order.get("stage") == "extrude":
-		_consume(order, order.recipe.input, kg, "SFG-DECK", "Feed prepared dough")
-	else:
-		for code in order.recipe.mix:
-			_consume(order, code, kg * order.recipe.mix[code], "RM-STAGE", "Dough blend")
-	order.dough_issued += kg
-	if not order.has("stage"):
-		flow(order.recipe.dough, kg, "", "WIP", "SFG Receipt", "Mixed dough sack")
-	elif order.stage == "mix":
-		flow(order.code, kg, "", "WIP", "WIP Produced", "Mixed dough sack")
-	return true
-
-
-func dough_finished() -> bool:
-	var order := active()
-	return not order.is_empty() and order.dough_issued + EPS >= order.recipe.dough_target
-
-
-func coating_limit() -> float:
-	var order := active()
-	return stock(order.recipe.coating, order.route.operations[0 if order.has("stage") else 2].supply_location) / order.recipe.coat_rate if not order.is_empty() else 0.0
-
-
-func coat(kg: float) -> void:
-	var order := active()
-	_consume(order, order.recipe.coating, kg * order.recipe.coat_rate, order.route.operations[0 if order.has("stage") else 2].supply_location, "Coating input")
 
 
 func can_pack(pallet_needed: bool) -> bool:
@@ -772,6 +689,7 @@ func receive_pallet(pallet) -> void:
 		if order.has("stage"):
 			order.delay = ""
 		last_product = order.recipe
+	_mark_met_demands()
 	changed()
 
 
@@ -796,7 +714,7 @@ func initialize_supply(layout) -> void:
 		material_handler = Operator.new(MATERIAL_HANDLER_ID, MATERIAL_HANDLER_TITLE, layout.supply_point("RM-WH"))
 
 
-func supply_tick(layout, seconds: float, sack: float, running: Array) -> void:
+func supply_tick(layout, seconds: float, running: Array) -> void:
 	var pace := 1.0
 	if material_handler.state == Operator.State.MOVING_PALLET_JACK and int(shipment.get("phase", -1)) >= 1:
 		pace = Operator.jack_pace(_shipment_kg())
@@ -811,7 +729,7 @@ func supply_tick(layout, seconds: float, sack: float, running: Array) -> void:
 				var order: Dictionary = orders[id]
 				if order.status != "In Progress":
 					continue
-				shipment = _supply_request(order, sack)
+				shipment = _supply_request(order)
 				if not shipment.is_empty():
 					break
 		if shipment.is_empty():
@@ -850,11 +768,10 @@ func supply_tick(layout, seconds: float, sack: float, running: Array) -> void:
 		material_handler.travel(path, Operator.State.MOVING_PALLET_JACK, "Deliver supplies", catalog.locations[shipment.target])
 	elif shipment.phase == 1:
 		shipment.phase = 2
-		material_handler.work(5.0 if shipment.target == "RM-STAGE" else 2.0, Operator.State.UNLOADING)
+		material_handler.work(2.0, Operator.State.UNLOADING)
 	else:
 		for code in shipment.items:
-			var reason := String(shipment.get("reason", "Freight lift to mezzanine" if shipment.target == "RM-STAGE"
-				else "Supplies delivered to station"))
+			var reason := String(shipment.get("reason", "Supplies delivered to station"))
 			_post(code, shipment.items[code], "TRANSIT", shipment.target, "Transfer", shipment.order, reason)
 		if shipment.get("manual", false):
 			_release_manual_shipment()
@@ -894,58 +811,27 @@ func _release_manual_shipment() -> void:
 		reservations[code] = maxf(0.0, float(reservations[code]) - float(shipment.items[code]))
 
 
-func _supply_request(order: Dictionary, sack: float) -> Dictionary:
-	var cell_supply: String = order.route.operations[0].get("supply_location", "") if order.has("stage") else ""
-	if order.has("standard") and not cell_supply.is_empty() and not String(order.route.operations[0].get("input_port", "")).is_empty():
-		# Stock-to-stock cells: keep about two batches, or 32 cartons of packaging, staged.
-		var items := {}
-		var location := cell_supply
-		var per_box: Dictionary = order.recipe.get("packaging_per_box", {})
-		for code in order.remaining:
-			if catalog.materials[code].procurement != "External":
-				continue
-			var on_hand := stock(code, location)
-			var per_batch: float = order.standard.batch_kg * order.standard.yield_factor * order.recipe.mass_inputs[code] \
-				if order.standard.model == "batch" else 16.0 * float(per_box.get(code, 1))
-			var required := minf(order.remaining[code], 2.0 * per_batch)
-			if on_hand + EPS >= minf(required, per_batch):
-				continue
-			var amount := minf(stock(code, "RM-WH"), required - on_hand)
-			if amount > EPS:
-				items[code] = amount
-		return {} if items.is_empty() else {"source": "RM-WH", "target": location, "items": items, "order": order.id}
-	var recipe: Dictionary = order.recipe
-	var mixture := {}
-	for code in recipe.mix:
-		mixture[code] = recipe.mix[code] * maxf(100.0, sack * 2.0)
-	var pack := {"PK-PALLET": 5.0}
-	var per_box: Dictionary = recipe.get("packaging_per_box", {})
-	for code in recipe.packaging:
-		pack[code] = 32.0 * float(per_box.get(code, 1))
-	var groups := []
-	if not order.has("stage") or order.stage == "coat":
-		groups.append([order.route.operations[0 if order.has("stage") else 2].supply_location, {recipe.coating: 48.0}])
-	if order.id == feeder_id and not mixture.is_empty():
-		groups.push_front(["RM-STAGE", mixture])
-	if order.id == pack_id:
-		groups.append(["PACK-IN", pack])
-	for group in groups:
-		var location: String = group[0]
-		var items := {}
-		for code in group[1]:
-			var on_hand := stock(code, location)
-			var desired := minf(float(order.remaining.get(code, 0.0)), float(group[1][code]))
-			var threshold := desired * 0.55
-			if location == "RM-STAGE":
-				threshold = minf(desired, recipe.mix[code] * sack * 1.1)
-			if on_hand + EPS >= threshold:
-				continue
-			var amount := minf(stock(code, "RM-WH"), desired - on_hand)
-			if amount > EPS:
-				items[code] = amount
-		if not items.is_empty():
-			return {"source": "RM-WH", "target": location, "items": items, "order": order.id}
-	return {}
+## What the material handler should bring next for a running order: about two batches of a batch
+## cell's ingredients, 32 cartons of packaging, or Packaging 01's supplies at PACK-IN.
+func _supply_request(order: Dictionary) -> Dictionary:
+	var location: String = order.route.operations[0].get("supply_location", "")
+	if location.is_empty() or not order.has("standard"):
+		return {}
+	var items := {}
+	var per_box: Dictionary = order.recipe.get("packaging_per_box", {})
+	for code in order.remaining:
+		if catalog.materials[code].procurement != "External":
+			continue
+		var on_hand := stock(code, location)
+		var per_batch: float = order.standard.batch_kg * order.standard.yield_factor * order.recipe.mass_inputs[code] \
+			if order.standard.model == "batch" else 16.0 * float(per_box.get(code, 1))
+		var required := minf(order.remaining[code], 2.0 * per_batch)
+		if on_hand + EPS >= minf(required, per_batch):
+			continue
+		var amount := minf(stock(code, "RM-WH"), required - on_hand)
+		if amount > EPS:
+			items[code] = amount
+	return {} if items.is_empty() else {"source": "RM-WH", "target": location, "items": items, "order": order.id}
 
 
 static func date(seconds: float) -> String:

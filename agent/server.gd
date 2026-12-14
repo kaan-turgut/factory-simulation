@@ -5,6 +5,8 @@ extends SceneTree
 ##
 ## Request:  {"cmd": "status", "args": {}}
 ## Response: {"ok": true, "now": 0.0, ...}
+## Time runs on its own at AgentAPI.AGENT_SPEED simulated seconds per real second from the moment the
+## server is ready; agents cannot move, pause or rewind it. Choose the scenario with --scenario.
 ## The extra command "shutdown" stops the server. To watch an agent instead, start the game
 ## with `-- --agent-port 8765`; the same protocol then drives the visible factory.
 
@@ -43,9 +45,13 @@ func _initialize() -> void:
 	print("AGENT_SERVER_READY %d" % port)
 
 
-func _process(_delta: float) -> bool:
+func _process(delta: float) -> bool:
 	if link == null:
 		return false
+	var line := link.api.line
+	var before := line.elapsed_ticks
+	line.advance(delta)
+	link.tick((line.elapsed_ticks - before) * line.STEP_SECONDS)
 	var busy := link.poll()
 	if link.shutdown_requested:
 		link.stop()

@@ -94,41 +94,43 @@ func _factory_constraints() -> void:
 		_check(plan.objects[id].footprint().end.y == plan.grid.size.y - 1
 			and expanded.objects[id].footprint().end.y == expanded.grid.size.y - 1,
 			"The warehouse follows the rear wall at both hall sizes")
-	var oven := plan.objects[&"Oven"]
-	_check("overlaps" in plan.validate_move(&"Oven", plan.objects[&"Coater"].cell, 0),
-		"A move cannot claim another machine's cells")
-	# Routes search around equipment, so a dock is only unreachable when it is boxed in:
-	# here the oven sits in the gap between Coater 02 and the cooling tunnel.
-	_check("route" in plan.validate_move(&"Oven", Vector2i(56, 25), 0),
-		"A footprint can fit while its cart dock is boxed in behind another machine")
-	_check(plan.validate_move(&"Oven", Vector2i(21, 20), 1).is_empty(),
-		"A rotated oven is reachable when carts can drive around it")
-	_check("belt" in plan.validate_move(&"Palletizer", Vector2i(79, 21), 0),
-		"Packaging stays connected to the outbound carton conveyor")
-	_check(not plan.move(&"Oven", Vector2i(-1, 20), 0).is_empty() and plan.objects[&"Oven"] == oven,
-		"Failed placement leaves the original plan intact")
 	_check(plan.definition(&"CoatedBelt") == null and plan.definition(&"CartonBelt").kind == &"conveyor",
 		"Only the outbound carton conveyor remains")
-	for id: StringName in [&"Oven", &"Oven02", &"Coater", &"Coater02"]:
-		_check(plan.objects[id].cell.y > plan.cart_lane, "%s is on the production side of the cart aisle" % id)
-	_check(plan.objects[&"PackagingWIP"].footprint().end.y < plan.objects[&"Packer"].cell.y,
+	# The rebuilt wafer line lives on the zoned plan.
+	var zoned := Layout.new()
+	var baking := zoned.objects[&"BakingLine01"]
+	_check("overlaps" in zoned.validate_move(&"BakingLine01", zoned.objects[&"BakingLine02"].cell, 0),
+		"A move cannot claim another line's cells")
+	_check("belt" in zoned.validate_move(&"Palletizer", Vector2i(99, 22), 0),
+		"Packaging stays connected to the outbound carton conveyor")
+	_check(not zoned.move(&"BakingLine01", Vector2i(-1, 58), 0).is_empty() and zoned.objects[&"BakingLine01"] == baking,
+		"Failed placement leaves the original plan intact")
+	for id: StringName in [&"BakingLine01", &"BakingLine02", &"BatterMixer", &"CoatingKitchen"]:
+		_check(zoned.objects[id].cell.y > zoned.room_at(zoned.objects[id].cell).aisle, "%s faces the wafer room aisle from the rear row" % id)
+	for id: StringName in [&"FillingLine", &"CoatingLine01", &"CoatingLine02"]:
+		_check(zoned.objects[id].footprint().end.y < zoned.room_at(zoned.objects[id].cell).aisle, "%s faces the aisle from the front row" % id)
+	_check(zoned.objects[&"PackagingWIP"].footprint().end.y < zoned.objects[&"Packer"].cell.y,
 		"Packaging WIP sits in front of the packer")
 
 
+## A moved station keeps working: the coating kitchen goes to the free bay and still tempers coating.
 func _relocated_production() -> void:
-	var plan := Layout.new(Vector2i.ZERO, "", {}, false, "aisle-v1")
-	var old_dock := plan.port(&"Oven", &"raw_dock")
-	_check(plan.move(&"Oven", Vector2i(21, 20), 1).is_empty(), "Valid rotated oven can be placed")
-	_check(plan.port(&"Oven", &"raw_dock") != old_dock and plan.validate().is_empty(),
+	var plan := Layout.new()
+	var old_dock := plan.port(&"CoatingKitchen", &"input_dock")
+	_check(plan.move(&"CoatingKitchen", Vector2i(115, 58), 0).is_empty(), "The kitchen moves into the free bay")
+	_check(plan.port(&"CoatingKitchen", &"input_dock") != old_dock and plan.validate().is_empty(),
 		"Both geometry and loading destinations use the updated plan")
 	var line := Line.new(plan)
-	line.set_setting(&"batch_capacity", 80.0)
+	line.enable_erp()
+	line.erp.supply_risk.enabled = false
+	var created: Dictionary = line.erp.create_order("TEMPERED-1001", 150.0, 0.0, 5)
+	_check(created.error.is_empty() and line.erp.release(created.id).is_empty(), "A temper order releases")
 	line.set_playing(true)
-	line.advance(660.0)
-	_check(line.warehouse_count() > 0 and line.oven.stock.capacity == 80.0,
-		"Relocated line delivers stock with independent batch capacity")
-	_check(absf(line.material_on_site() + line.dispatched_kg - line.ingredients_taken) < 1e-6,
-		"Relocated production conserves mass")
+	line.multiplier = 60
+	for step in 40:
+		line.advance(30.0)
+	_check(line.erp.orders[created.id].status == "Completed", "The relocated kitchen completes the melt")
+	_check(absf(line.erp.stock("TEMPERED-1001", "COAT-TANK") - 150.0) < 1e-6, "Tempered coating reaches the tanks")
 
 
 func _check(condition: bool, description: String) -> void:

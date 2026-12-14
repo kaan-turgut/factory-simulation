@@ -2,7 +2,9 @@ extends RefCounted
 ## Product-operation-resource standards, unit conversions, and illustrative cleaning rules.
 const Storage = preload("res://simulation/storage.gd")
 const EPS := 0.000001
-const MODELS := ["continuous", "batch", "packaging", "residence"]
+## "line" is an inline line (oven and sheet cooler, spreader with book cooler and cutter, enrober and
+## cooling tunnel): product enters at the rate, stays `residence_seconds` inside and may lose mass.
+const MODELS := ["continuous", "batch", "packaging", "residence", "line"]
 const UNITS := ["kg/h", "pieces/h", "cartons/h"]
 
 
@@ -69,7 +71,7 @@ static func validate(catalog) -> String:
 				return prefix + ".unit: incompatible material or processing model."
 			if kg_per_hour(row, material) > float(center.technical.get("rate", INF)) + EPS:
 				return prefix + ".rate: exceeds the work center's design maximum."
-			if row.model == "residence":
+			if row.model in ["residence", "line"]:
 				if not catalog.Master.number(row.get("residence_seconds"), EPS) \
 						or not catalog.Master.number(row.get("internal_kg"), EPS, center.technical.internal_kg):
 					return prefix + ": invalid residence time or internal capacity."
@@ -123,7 +125,7 @@ static func processing_seconds(standard: Dictionary, material: Dictionary, outpu
 	match standard.model:
 		"batch":
 			return batch_count(standard, output) * (standard.cycle_seconds + standard.loading_seconds + standard.unloading_seconds)
-		"residence":
+		"residence", "line":
 			var throughput := minf(kg_per_hour(standard, material), standard.internal_kg * 3600.0 / standard.residence_seconds)
 			return output * 3600.0 / throughput + standard.residence_seconds
 		_:
@@ -153,6 +155,6 @@ static func caption(standard: Dictionary) -> String:
 		return "%.1f kg/batch · %.1f min cycle · %.1fs load / %.1fs unload" % [
 			standard.batch_kg, standard.cycle_seconds / 60, standard.loading_seconds, standard.unloading_seconds]
 	var label := "%.1f %s" % [standard.rate, standard.unit]
-	if standard.model == "residence":
+	if standard.model in ["residence", "line"]:
 		label += " · %.1fs residence · %.1f kg internal" % [standard.residence_seconds, standard.internal_kg]
 	return label

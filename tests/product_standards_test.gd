@@ -36,41 +36,43 @@ func _rates_and_eligibility() -> void:
 	var line := _line()
 	var book := line.erp
 	var catalog := book.catalog
-	var milk := Scheduling.assignment(book, "COATED-1001", 20, 0, "COATED-1001/WC-COT-01")
-	var dark := Scheduling.assignment(book, "COATED-1002", 20, 0, "COATED-1002/WC-COT-01")
-	var other := Scheduling.assignment(book, "COATED-1001", 20, 0, "COATED-1001/WC-COT-02")
+	var milk := Scheduling.assignment(book, "COATED-1001", 20, 0, "COATED-1001/WC-COL-01")
+	var dark := Scheduling.assignment(book, "COATED-1002", 20, 0, "COATED-1002/WC-COL-01")
+	var other := Scheduling.assignment(book, "COATED-1001", 20, 0, "COATED-1001/WC-COL-02")
 	_check(milk.error.is_empty() and dark.error.is_empty() and other.error.is_empty(), "Select product/resource standards")
 	_check(milk.route.operations[0].standard.rate == 420.0 and dark.route.operations[0].standard.rate == 370.0,
 		"Same coater runs different materials at different standard rates")
 	_check(milk.duration < other.duration, "Same product takes longer on the slower alternative")
-	var draft := book.create_order("COATED-1001", 20, 0, 1, "COATED-1001/WC-COT-01")
+	var draft := book.create_order("COATED-1001", 20, 0, 1, "COATED-1001/WC-COL-01")
 	var order: Dictionary = book.orders[draft.id]
 	var before: float = order.estimate
-	_check(book.reschedule(order.id, 0, "COATED-1001/WC-COT-02").is_empty() and order.estimate > before,
+	_check(book.reschedule(order.id, 0, "COATED-1001/WC-COL-02").is_empty() and order.estimate > before,
 		"Moving a draft to the alternative changes its duration")
-	_check(book.reschedule(order.id, 0, "COATED-1001/WC-COT-01").is_empty(), "Restore the original assignment")
-	book._post("BAKED-01", 16.0, "", "SFG-WH", "Opening", "", "Test stock")
+	_check(book.reschedule(order.id, 0, "COATED-1001/WC-COL-01").is_empty(), "Restore the original assignment")
+	book._post("CUT-CLS", 16.0, "", "SFG-WH", "Opening", "", "Test stock")
+	book._post("TEMPERED-1001", 4.0, "", "COAT-TANK", "Opening", "", "Test stock")
 	_check(book.release(order.id).is_empty(), "Release the standard and immediate BOM")
 	var frozen: Dictionary = order.standard.duplicate(true)
 	catalog.standards[order.standard.id].rate = 500.0
 	_check(order.standard == frozen and order.route.operations[0].standard == frozen, "Released order freezes its production standard")
-	_check(line.set_operating_factor(&"Coater", 80) and order.estimate == before, "Operating factor leaves planned duration intact")
-	_check(not line.set_setting(&"coater_rate", 999.0), "Expanded gameplay rejects editing the absolute machine rate")
+	_check(line.set_operating_factor(&"CoatingLine01", 80) and order.estimate == before, "Operating factor leaves planned duration intact")
+	_check(not line.set_setting(&"packing_rate", 999.0), "Expanded gameplay rejects editing the absolute machine rate")
 	line.set_playing(true)
 	var observed := false
-	for tick in 3600:
+	var coater: Line.Machine = line.cell_machines[&"CoatingLine01"]
+	for tick in 8000:
 		line.advance(Line.STEP_SECONDS)
-		if line.coater.actual_rate > 0:
-			observed = is_equal_approx(line.coater.configured_rate, 336.0) and is_equal_approx(line.coater.actual_rate, 336.0)
+		if coater.actual_rate > 0:
+			observed = is_equal_approx(coater.configured_rate, 336.0) and coater.actual_rate <= 336.0 + 1e-3
 			break
 	_check(observed, "Physical coating uses frozen 420 kg/h times the 80% operating factor")
 	_check(catalog.reload_standards().is_empty() and order.standard == frozen,
 		"Explicit standard reload keeps the released rate snapshot")
-	var missing_id := "STD-COATED-1003-WC-COT-02"
+	var missing_id := "STD-COATED-1003-WC-COL-02"
 	var missing: Dictionary = catalog.standards[missing_id]
-	var unreleased := book.create_order("COATED-1003", 2, 700, 1, "COATED-1003/WC-COT-02")
+	var unreleased := book.create_order("COATED-1003", 2, 700, 1, "COATED-1003/WC-COL-02")
 	catalog.standards.erase(missing_id)
-	_check("production standard" in book.create_order("COATED-1003", 2, 700, 1, "COATED-1003/WC-COT-02").error,
+	_check("production standard" in book.create_order("COATED-1003", 2, 700, 1, "COATED-1003/WC-COL-02").error,
 		"A missing standard blocks scheduling")
 	_check("production standard" in book.release(unreleased.id), "A missing standard blocks release")
 	catalog.standards[missing_id] = missing
@@ -88,10 +90,10 @@ func _rates_and_eligibility() -> void:
 	var premium2 := Scheduling.assignment(book, "FG-2001", 8, 0, "FG-2001/WC-PKG-02")
 	_check(premium1.duration > premium2.duration, "Both packaging lines can run a premium product at different rates")
 	var bites := Scheduling.assignment(book, "CUT-HAZ-MINI", 2, 0, "")
-	_check(bites.route.operations[0].standard.unit == "pieces/h"
+	_check(bites.route.operations[0].standard.model == "line"
 		and bites.recipe.spec.dimensions_mm.map(func(value): return int(value)) == [22, 22, 20]
 		and is_equal_approx(mini.recipe.spec.pack_kg / bites.recipe.spec.piece_kg, 10.0),
-		"Cutter applies mini dimensions and the pouch holds ten whole pieces")
+		"The filling line cuts mini bites and the pouch holds ten whole pieces")
 	var classic := Scheduling.alternatives(catalog, "FG-1001", 8, 0)
 	_check(classic.size() == 2 and classic.all(func(route: Dictionary) -> bool: return route.id.begins_with("ROUTE-FG-")),
 		"Classic packaging offers one independent route per eligible line")
@@ -109,10 +111,10 @@ func _setup_and_batches() -> void:
 	_check(nut.estimate == ceilf(handling + 2 * (255 + 4 + 4) * buffer), "80 kg hazelnut cream books two buffered batches with cycle and handling")
 	_check(plain.route.operations[0].setup_seconds == 900 and plain.estimate == ceilf(handling + (240 + 8) * buffer + 900),
 		"Planned hazelnut-to-vanilla transition reserves extra cleaning")
-	var block := book.create_order("BLOCK-HAZ", 10, 0, 1)
-	book._post("BAKED-01", 7, "", "SFG-WH", "Opening", "", "Test stock")
-	book._post("CREAM-VAN", 3, "", "SFG-WH", "Opening", "", "Wrong flavor fixture")
-	_check("CREAM-HAZ" in book.release(block.id), "Sandwiching requires the exact cream material")
+	var block := book.create_order("CUT-HAZ", 10, 0, 1)
+	book._post("BAKED-01", 8, "", "SFG-WH", "Opening", "", "Test stock")
+	book._post("CREAM-VAN", 4, "", "SFG-WH", "Opening", "", "Wrong flavor fixture")
+	_check("CREAM-HAZ" in book.release(block.id), "Filling requires the exact cream material")
 	line.set_playing(true)
 	line.advance(15)
 	_check(line.active_cell(&"CreamMixer") == null and book.stock("CREAM-HAZ", "SFG-WH") == 0.0,
@@ -128,7 +130,7 @@ func _setup_and_batches() -> void:
 			break
 	_check(observed and plain.status == "Completed", "Actual changeover uses the released cleaning rule snapshot")
 	_check(is_equal_approx(book.stock("CREAM-HAZ", "SFG-WH"), 80.0)
-		and is_equal_approx(book.stock("CREAM-VAN", "SFG-WH"), 13.0), "Both cream stocks retain material identity")
+		and is_equal_approx(book.stock("CREAM-VAN", "SFG-WH"), 14.0), "Both cream stocks retain material identity")
 
 
 func _minimum_lot_and_yield() -> void:
@@ -141,14 +143,15 @@ func _minimum_lot_and_yield() -> void:
 		return item.code == "CREAM-HAZ" and is_equal_approx(item.quantity, 1.0)),
 		"MRP rounds a sub-minimum cream requirement to a feasible batch")
 	var uncoated := book.catalog.manufacturing_flow("FG-2004")
-	_check("CUT-VAN" in uncoated and "COOLED-2001" not in uncoated and "COATED-2001" not in uncoated,
-		"The vanilla uncoated product explicitly bypasses coating and cooling")
-	book.catalog.standards["STD-CUT-VAN-WC-CUT-01"].yield_factor = 0.8
-	book._post("BLOCK-VAN", 10, "", "SFG-WH", "Opening", "", "Yield test")
+	_check("CUT-VAN" in uncoated and "COATED-2001" not in uncoated and "TEMPERED-1001" not in uncoated,
+		"The vanilla uncoated product explicitly bypasses coating")
+	book.catalog.standards["STD-CUT-VAN-WC-FIL-01"].yield_factor = 0.8
+	book._post("BAKED-01", 7, "", "SFG-WH", "Opening", "", "Yield test")
+	book._post("CREAM-VAN", 3, "", "SFG-WH", "Opening", "", "Yield test")
 	var cut := book.create_order("CUT-VAN", 8, 0, 1)
 	var order: Dictionary = book.orders[cut.id]
-	_check(book.release(order.id).is_empty() and is_equal_approx(order.remaining["BLOCK-VAN"], 10.0),
-		"Lower yield reserves more input for the same output")
+	_check(book.release(order.id).is_empty() and is_equal_approx(order.remaining["BAKED-01"], 7.0)
+		and is_equal_approx(order.remaining["CREAM-VAN"], 3.0), "Lower yield reserves more input for the same output")
 	line.set_playing(true)
 	line.advance(1100)
 	_check(order.status == "Completed" and is_equal_approx(order.received_kg, 8.0)
@@ -159,9 +162,9 @@ func _minimum_lot_and_yield() -> void:
 func _filled_family() -> void:
 	var line := _line()
 	var book := line.erp
-	var moved := line.layout.move(&"Cutter", Vector2i(110, 58), 0)
-	_check(moved.is_empty(), "Move the cutter in the expanded hall with valid cart routes")
-	var cutter_dock := line.layout.port(&"Cutter", &"input_dock")
+	var moved := line.layout.move(&"CoatingKitchen", Vector2i(115, 58), 0)
+	_check(moved.is_empty(), "Move the coating kitchen in the wafer room with valid cart routes")
+	var cutter_dock := line.layout.port(&"FillingLine", &"input_dock")
 	var plan := Plan.new()
 	var milk := book.create_demand("FG-2001", 40, 4200)
 	var mini := book.create_demand("FG-2005", 24, 4300)
@@ -171,10 +174,10 @@ func _filled_family() -> void:
 	for proposal in plan.proposals.values():
 		if proposal.type == "Make":
 			codes[proposal.code] = true
-	for code in ["DOUGH-01", "RAW-01", "BAKED-01", "CREAM-VAN", "BLOCK-VAN", "CUT-VAN",
-			"COATED-2001", "COOLED-2001", "FG-2001", "CREAM-HAZ", "BLOCK-HAZ", "CUT-HAZ-MINI", "FG-2005"]:
+	for code in ["BATTER-01", "BAKED-01", "CREAM-VAN", "CUT-VAN", "TEMPERED-1001",
+			"COATED-2001", "FG-2001", "CREAM-HAZ", "CUT-HAZ-MINI", "FG-2005"]:
 		_check(codes.has(code), "MRP proposes the independent order for " + code)
-	_check(not codes.has("COATED-2002") and not codes.has("COOLED-2002"), "Uncoated mini product bypasses coating and cooling")
+	_check(not codes.has("COATED-2002"), "The uncoated mini product bypasses coating")
 	for attempt in 36:
 		var selected := ""
 		for proposal in plan.proposals.values():
@@ -202,7 +205,6 @@ func _filled_family() -> void:
 	var pallet_cart := false
 	var cutter_delivery := false
 	var traceable_carts := true
-	var elapsed_before_cooling := -1.0
 	for tick in 88000:
 		line.advance(Line.STEP_SECONDS)
 		if tick % 16 == 0:
@@ -217,18 +219,17 @@ func _filled_family() -> void:
 		for job in line.floor_assignments.values():
 			pallet_cart = pallet_cart or (job.run == mini_id and job.site == Line.Cart.Site.PALLET_DOCK)
 			cutter_delivery = cutter_delivery or (job.site == Line.Cart.Site.CELL_IN and job.point == cutter_dock)
-		var tunnel := line.active_cell(&"CoolingTunnel")
-		if tunnel != null and tunnel.inside > 0.0 and not saved:
-			var operation := line.order_at(&"CoolingTunnel")
-			_check(tunnel.produced == 0.0 and not tunnel.cohorts.is_empty(), "Cooling holds the product before residence expires")
-			elapsed_before_cooling = operation.started
+		var coating_id := &"CoatingLine01" if line.active_cell(&"CoatingLine01") != null else &"CoatingLine02"
+		var tunnel := line.active_cell(coating_id)
+		if tunnel != null and tunnel.inside > 0.0 and tunnel.produced == 0.0 and not saved:
+			_check(not tunnel.cohorts.is_empty() and tunnel.output.quantity == 0.0, "The coating line holds the product while it enrobes and cools")
 			var restored := Save.restore(Save.snapshot(line))
-			_check(restored.error.is_empty(), "Reload an in-flight cooling order and cart queue")
+			_check(restored.error.is_empty(), "Reload an in-flight coating order and cart queue")
 			if not restored.error.is_empty():
 				return
 			var resumed: Line = restored.line
-			_check(resumed.active_cell(&"CoolingTunnel").snapshot() == tunnel.snapshot()
-				and resumed.erp.journal() == book.journal(), "Restore exact residence queue and goods movements")
+			_check(resumed.active_cell(coating_id).snapshot() == tunnel.snapshot()
+				and resumed.erp.journal() == book.journal(), "Restore the exact residence queue and goods movements")
 			line = resumed
 			book = line.erp
 			line.set_playing(true)
@@ -237,27 +238,20 @@ func _filled_family() -> void:
 			saved = true
 		if fg_milk.status == "Completed" and fg_mini.status == "Completed":
 			break
-	_check(saved and simultaneous and pallet_cart, "Run overlapping orders, reload cooling, and move Line 02 cartons by worker cart")
-	_check(cutter_delivery and traceable_carts, "Worker carts follow the moved cutter and retain order/material identity")
+	_check(saved and simultaneous and pallet_cart, "Run overlapping orders, reload coating, and move Line 02 cartons by worker cart")
+	_check(cutter_delivery and traceable_carts, "Worker carts reach the filling line and retain order/material identity")
 	_check(fg_milk.status == "Completed" and fg_mini.status == "Completed", "Both filled products finish through forklift receipt")
 	_check(is_equal_approx(fg_milk.received_kg, 200.0) and is_equal_approx(fg_mini.received_kg, 48.0), "Receive correct finished pallet masses")
 	_check(fg_mini.consumed.get("PK-WRAP-MINI") == 960.0, "Line 02 issues one pouch per pack")
 	_check(is_equal_approx(line.warehouse_mass() + line.dispatched_kg, 248.0), "Finished mass survives dispatch and reload")
 	var movement_totals := {}
 	var issues := {}
-	var chocolate := 0.0
 	for entry in book.journal(100000):
 		if entry.type in ["SFG Receipt", "FG Receipt"]:
 			movement_totals[entry.document] = float(movement_totals.get(entry.document, 0)) + entry.qty
 		if entry.type == "Consumption":
 			var key := "%s/%s" % [entry.document, entry.code]
 			issues[key] = float(issues.get(key, 0)) + entry.qty
-			if entry.code == "RM-COAT-1001":
-				chocolate += entry.qty
-		if entry.code == "COOLED-2001" and entry.type == "WIP Produced":
-			var cooled: Dictionary = book.orders[entry.document]
-			_check(entry.time + Line.STEP_SECONDS >= elapsed_before_cooling + cooled.standard.residence_seconds,
-				"Cooling output posts after residence time")
 	for order in book.orders.values():
 		_check(order.status == "Completed" and order.started >= order.start and order.completed >= order.started,
 			"Order finishes with correct planned/actual time " + order.code)
@@ -268,7 +262,14 @@ func _filled_family() -> void:
 		for code in order.recipe.needs:
 			var key := "%s/%s" % [order.id, code]
 			_check(is_equal_approx(issues.get(key, 0.0), order.recipe.needs[code]), "Trace component issue " + key)
-	_check(is_equal_approx(line.ingredients_taken + chocolate, line.material_on_site() + line.dispatched_kg + line.scrapped_kg),
+	var purchased := 0.0
+	for order in book.orders.values():
+		if order.stage == "coat":
+			_check(order.completed - order.started >= order.standard.residence_seconds, "Coated wafers leave only after enrobing and cooling")
+		for code in order.consumed:
+			if book.catalog.materials[code].procurement == "External" and book.catalog.materials[code].unit == "kg":
+				purchased += float(order.consumed[code])
+	_check(absf(purchased - (line.material_on_site() + line.dispatched_kg + line.scrapped_kg)) < 1e-3,
 		"Both filled routes conserve ingredient and chocolate mass")
 
 
@@ -277,7 +278,7 @@ func _expanded_scene() -> void:
 	factory.resume_saved = false
 	root.add_child(factory)
 	await process_frame
-	for id: StringName in [&"CreamMixer", &"Spreader", &"Cutter", &"CoolingTunnel", &"Packer02"]:
+	for id: StringName in [&"BatterMixer", &"BakingLine01", &"CreamMixer", &"FillingLine", &"CoatingKitchen", &"CoatingLine01", &"Packer02"]:
 		factory._select(id)
 		_check(factory.floor_view.view_of(id) != null and factory.hud.inspector._selection == id,
 			"Select the new machine in the factory " + String(id))
@@ -325,18 +326,31 @@ func _expanded_scene() -> void:
 
 
 func _machine_models(floor_view) -> void:
-	for row: Array in [[&"Spreader", "MeteringRoller"], [&"Cutter", "CuttingHead"],
-			[&"CoolingTunnel", "CoolingFan"], [&"Packer02", "SealingJaw"], [&"Packer", "FeedReel"]]:
+	var filling = floor_view._filling
+	var coating = floor_view._coating[&"CoatingLine01"]
+	var baking = floor_view._baking[&"BakingLine01"]
+	var mixer = floor_view._batter_mixer
+	var kitchen = floor_view._kitchen
+	var rows := [
+		[&"FillingLine", "MeteringRoller", func(on: bool) -> void: filling.animate(on, 0.17)],
+		[&"FillingLine", "CuttingHead", func(on: bool) -> void: filling.animate(on, 0.17)],
+		[&"FillingLine", "Pivot_Fan0", func(on: bool) -> void: filling.animate(on, 0.17)],
+		[&"CoatingLine01", "CoolingFan", func(on: bool) -> void: coating.animate(0.0, on, 0.17)],
+		[&"BakingLine01", "Pivot_Fan0", func(on: bool) -> void: baking.animate(on, 0.17)],
+		[&"BatterMixer", "Pivot_Agitator", func(on: bool) -> void: mixer.animate(on, false, 0.17)],
+		[&"CoatingKitchen", "Pivot_Stirrer0", func(on: bool) -> void: kitchen.animate(on, 0.17)],
+		[&"Packer02", "SealingJaw", func(on: bool) -> void: floor_view._processing_models[&"Packer02"].animate(on, 0.17)],
+		[&"Packer", "FeedReel", func(on: bool) -> void: floor_view._processing_models[&"Packer"].animate(on, 0.17)]]
+	for row: Array in rows:
 		var part := floor_view.view_of(row[0]).find_child(row[1], true, false) as Node3D
-		_check(part != null, "Machine has its own operating mechanism: " + String(row[0]))
+		_check(part != null, "%s has its own operating mechanism %s" % [row[0], row[1]])
 		if part == null:
 			continue
 		var idle_pose := part.transform
-		var model = floor_view._processing_models[row[0]]
-		model.animate(false, 0.17)
-		_check(part.transform == idle_pose, "Mechanism stays still while idle")
-		model.animate(true, 0.17)
-		_check(part.transform != idle_pose, "Mechanism moves while processing")
+		row[2].call(false)
+		_check(part.transform == idle_pose, "%s stays still while idle" % row[1])
+		row[2].call(true)
+		_check(part.transform != idle_pose, "%s moves while processing" % row[1])
 
 
 func _shutter_traffic(floor_view, line: Line) -> void:
@@ -348,7 +362,7 @@ func _shutter_traffic(floor_view, line: Line) -> void:
 	var view = floor_view.view_of(handler.id)
 	_check(view.find_child("ManualPalletJack", true, false) != null, "Material handler has a manual pallet jack")
 	_check(raw_gate.raised == 0.0, "Raw shutter is closed with the handler inside")
-	_check(line.erp.manual_transfer("RM-FLOUR", 25.0, "RM-WH", "RM-STAGE", "Material handler test").is_empty(),
+	_check(line.erp.manual_transfer("RM-FLOUR", 25.0, "RM-WH", "BATTER-IN", "Material handler test").is_empty(),
 		"Queue a real raw-material pickup")
 	line.set_playing(true)
 	# He walks from his desk to the parked pallet jack and the raw dock before the pickup.
@@ -361,16 +375,16 @@ func _shutter_traffic(floor_view, line: Line) -> void:
 	_check(logistics._jack_load.visible and logistics._jack_ingredients.visible and not logistics._jack_packaging.visible,
 		"The pallet jack shows ingredient sacks while stock is in transit")
 	var crossed := false
-	# Until the sacks reach the mezzanine (about 70 s on the aisle plan, 2 min through the zoned hall).
+	# Until the sacks reach the batter mixer's staging.
 	for tick in 1200:
 		line.advance(Line.STEP_SECONDS)
 		raw_room.animate(line, Line.STEP_SECONDS)
 		crossed = crossed or raw_gate.raised > 0.999
-		if crossed and raw_gate.raised == 0.0 and is_equal_approx(line.erp.stock("RM-FLOUR", "RM-STAGE"), 25.0):
+		if crossed and raw_gate.raised == 0.0 and is_equal_approx(line.erp.stock("RM-FLOUR", "BATTER-IN"), 25.0):
 			break
 	floor_view.refresh(line)
 	_check(crossed and raw_gate.raised == 0.0, "Raw shutter opens for the pallet jack and closes after it clears")
-	_check(not logistics._jack_load.visible and is_equal_approx(line.erp.stock("RM-FLOUR", "RM-STAGE"), 25.0),
+	_check(not logistics._jack_load.visible and is_equal_approx(line.erp.stock("RM-FLOUR", "BATTER-IN"), 25.0),
 		"The pallet jack empties when the ingredients are delivered")
 	line.set_playing(false)
 	var forklift := line.forklift

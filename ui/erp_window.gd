@@ -7,6 +7,7 @@ const Scheduling = Book.Scheduling
 const ScheduleBoard = preload("res://ui/scheduling_board.gd")
 const SCHEDULE_PAGE := 12
 const STANDARDS_PAGE := 13
+const DEMAND_PAGE := 14
 const Plan = preload("res://erp/mrp.gd")
 const Style = preload("res://ui/hud_style.gd")
 
@@ -18,7 +19,11 @@ signal route_requested(id: String)
 
 const MODULES := ["Dashboard", "Material Master", "Bill of Materials", "Inventory Management",
 	"Material Requirements Planning", "Production Orders", "Procurement", "Goods Movements", "Reports and Analytics",
-	"Routing Master", "Work Center Master", "Production Versions", "Detailed Scheduling", "Production Standards"]
+	"Routing Master", "Work Center Master", "Production Versions", "Detailed Scheduling", "Production Standards",
+	"Demand Management"]
+## Sidebar order by page index. Pages keep their index (callers open them by number), so a new page is
+## appended to MODULES and placed here.
+const NAV_ORDER := [0, 1, 2, 3, DEMAND_PAGE, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
 const INK := Color("#182d42")
 const MUTED := Color("#50677b")
 const BLUE := Color("#1969a4")
@@ -46,6 +51,8 @@ var _summary: Label
 var _status: Label
 var _clock: Label
 var _pause: Button
+## Agents are connected and time runs on its own, so the pause button is disabled.
+var clock_locked := false
 var _auto_release: CheckButton
 var _search: LineEdit
 var _family: LineEdit
@@ -129,6 +136,7 @@ func _poll() -> void:
 		return
 	_clock.text = Book.date(line.elapsed_seconds())
 	_pause.text = "Pause simulation" if line.playing else "Play simulation"
+	_pause.disabled = clock_locked
 	if _page == SCHEDULE_PAGE:
 		if _board_time != line.erp.now or _revision != line.erp.revision:
 			_board_time = line.erp.now
@@ -198,10 +206,11 @@ func _build() -> void:
 	sidebar.add_theme_constant_override("separation", 6)
 	sidebar_scroll.add_child(sidebar)
 	sidebar.add_child(_label("WORKSPACES", 13, MUTED))
-	for index in MODULES.size():
+	_nav.resize(MODULES.size())
+	for index in NAV_ORDER:
 		var button := _button(sidebar, MODULES[index], _set_page.bind(index))
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		_nav.append(button)
+		_nav[index] = button
 	var content := VBoxContainer.new()
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	content.add_theme_constant_override("separation", 8)
@@ -330,45 +339,35 @@ func _build_actions() -> void:
 			_action("Locate stock", _locate)
 		4:
 			_action("Run MRP", _run_mrp)
-			if not line.erp.explicit_planning:
-				pass
-			elif _mrp_material.is_empty():
+			if _mrp_material.is_empty():
 				_action("Stock/Requirements list", func() -> void: _open_material(String(_selected.get("material", ""))))
 			else:
 				_action("← Coverage list", func() -> void: _open_material(""))
-			_action("Create demand", _new_demand)
-			if line.erp.explicit_planning:
-				_action("Load filled-wafer example", _example_demands)
 			_action("Convert proposal", _convert)
-			if line.erp.explicit_planning:
-				_action("Convert all shown", _convert_shown)
-				_action("Firm / unfirm", _toggle_firm)
-				_action("Change planned order", _change_planned)
-			if not _mrp_material.is_empty() or not line.erp.explicit_planning:
+			_action("Convert all shown", _convert_shown)
+			_action("Firm / unfirm", _toggle_firm)
+			_action("Change planned order", _change_planned)
+			if not _mrp_material.is_empty():
 				var proposals := _button(_actions, "Proposals only", func() -> void:
 					_proposals_only = not _proposals_only
 					_render())
 				proposals.toggle_mode = true
 				proposals.button_pressed = _proposals_only
-			if line.erp.explicit_planning:
-				var exceptions := _button(_actions, "Exceptions only", func() -> void:
-					_exceptions_only = not _exceptions_only
-					_render())
-				exceptions.toggle_mode = true
-				exceptions.button_pressed = _exceptions_only
+			var exceptions := _button(_actions, "Exceptions only", func() -> void:
+				_exceptions_only = not _exceptions_only
+				_render())
+			exceptions.toggle_mode = true
+			exceptions.button_pressed = _exceptions_only
 		5:
 			_action("Create order", _new_order)
 			_action("Release", func() -> void: _order_action("release"))
 			_action("Priority / start", _priority)
-			if line.erp.explicit_planning:
-				_action("Check stock", _check_components)
-				_action("Peg supply", _peg_order)
-				_action("Supply orders", _open_supply_order)
-				_action("Component inventory", _component_inventory)
+			_action("Check stock", _check_components)
+			_action("Peg supply", _peg_order)
+			_action("Supply orders", _open_supply_order)
+			_action("Component inventory", _component_inventory)
 			_action("Cancel", func() -> void: _confirm_order("Cancelled"))
 			_action("Close order", func() -> void: _order_action("Closed"))
-			if not line.erp.explicit_planning:
-				_action("Setup times", _setup)
 			_action("Select version", _select_order_version)
 			_action("Show route", _highlight_order)
 		6:
@@ -383,6 +382,11 @@ func _build_actions() -> void:
 				_render())
 		STANDARDS_PAGE:
 			_action("Reload Standards", _reload_standards)
+		DEMAND_PAGE:
+			_action("Create demand", _new_demand)
+			_action("Load example demands", _example_demands)
+			_action("Requirements in MRP", _demand_requirements)
+			_action("Show orders", _demand_orders)
 		SCHEDULE_PAGE:
 			_action("New stage order", _new_order)
 			_action("Release selected", func() -> void: _order_action("release"))
@@ -397,7 +401,8 @@ func _render() -> void:
 	_title.text = MODULES[_page]
 	_clock.text = Book.date(line.elapsed_seconds())
 	_pause.text = "Pause simulation" if line.playing else "Play simulation"
-	_auto_release.visible = book.explicit_planning
+	_pause.disabled = clock_locked
+	_auto_release.visible = true
 	_auto_release.set_pressed_no_signal(book.auto_release)
 	_rows.clear()
 	_table.clear()
@@ -415,6 +420,7 @@ func _render() -> void:
 		10: _work_center_master()
 		11: _production_versions()
 		STANDARDS_PAGE: _production_standards()
+		DEMAND_PAGE: _demands()
 		SCHEDULE_PAGE:
 			_summary.text = "Drag planned bars to move them in time or assign an eligible machine. Double-click for details. Thin bars show actual execution."
 			_board.refresh()
@@ -438,7 +444,8 @@ func _header(columns: Array, summary: String) -> TreeItem:
 		var minimum := {"Material": 116, "Description": 114, "Need date": 98, "MRP element": 124,
 			"Receipt": 65, "Demand": 66, "Projected": 80, "Short": 54, "Document": 84, "Date": 98,
 			"Element data": 120, "Requirement": 80, "Available qty": 90, "Start / order": 98, "Exception": 230,
-			"Rec./reqd.": 90, "Lot size": 120, "Uncovered from": 104, "Top exception": 240, "Safety": 60, "Available": 86, "PlOrds": 58, "Exc.": 40}
+			"Rec./reqd.": 90, "Lot size": 120, "Uncovered from": 104, "Top exception": 240, "Safety": 60, "Available": 86, "PlOrds": 58, "Exc.": 40,
+			"Due": 98, "Met at": 98, "Orders": 120, "Status": 96}
 		_table.set_column_custom_minimum_width(index, int(minimum.get(columns[index], 50)))
 	_summary.text = summary
 	return _table.create_item()
@@ -454,9 +461,9 @@ func _row(parent: TreeItem, values: Array, metadata: Dictionary = {}, filter: bo
 	var row := _table.create_item(parent)
 	for index in mini(words.size(), _table.columns):
 		row.set_text(index, words[index])
-		if words[index] in ["In Progress", "Received", "Completed"]:
+		if words[index] in ["In Progress", "Received", "Completed", "Met"]:
 			row.set_custom_color(index, Color("#176b47"))
-		elif words[index] in ["Late", "Cancelled", "Short"]:
+		elif words[index] in ["Late", "Cancelled", "Short", "Overdue", "Met late"]:
 			row.set_custom_color(index, Color("#a14532"))
 	row.set_metadata(0, metadata)
 	if metadata.has("key"):
@@ -474,6 +481,8 @@ func _on_select() -> void:
 func _on_activate() -> void:
 	if _page == 4 and _mrp_material.is_empty() and _selected.has("material"):
 		_open_material(_selected.material)
+	elif _page == DEMAND_PAGE and _selected.has("orders"):
+		_demand_orders()
 
 
 func _dashboard() -> void:
@@ -501,7 +510,7 @@ func _dashboard() -> void:
 		["Semi-finished stock", "%s / %s kg%s" % [_qty(b.sfg_used()), _qty(b.catalog.sfg_capacity()),
 			" · %d cart%s waiting for space" % [line.sfg_waiting.size(), "" if line.sfg_waiting.size() == 1 else "s"] if not line.sfg_waiting.is_empty() else ""]],
 		["Finished warehouse", "%d / %d pallets · %s kg" % [line.warehouse_count(), line.warehouse.size(), _qty(line.warehouse_mass())]],
-		["Setup remaining", "%s s coating / %s s packing" % [_qty(b.coat_remaining), _qty(b.pack_remaining)]],
+		["Setup remaining", "%s s packing" % _qty(b.pack_remaining)],
 		["Shortage idle time", "%s sim min (sampled)" % _qty(b.delay_seconds / 60.0)],
 		["Run utilization", _utilization()]
 	]:
@@ -524,13 +533,13 @@ func _materials() -> void:
 				item.coating, item.wafer, item.family, _qty(item.pack_kg), item.packs_per_box, _qty(item.box_kg),
 				item.boxes_per_pallet, _qty(item.boxes_per_pallet * item.box_kg), item.bom, "%d production versions" % b.catalog.production_versions.values().filter(
 					func(row: Dictionary) -> bool: return row.product == code).size(), item.shelf_days, _qty(item.batch_kg)]
-			if line.erp.explicit_planning:
+			if true:
 				var operations := PackedStringArray()
 				var feeders := PackedStringArray()
 				for material in b.catalog.manufacturing_flow(code):
 					var stage := Scheduling.stage_for(b.catalog, material)
 					operations.append("%s %s" % [stage.capitalize(), material])
-					if stage in ["spread", "gum_coat"]:
+					if stage in ["fill", "coat", "gum_coat"]:
 						var inputs := PackedStringArray()
 						for part in b.catalog.boms[material].parts:
 							inputs.append(part.code)
@@ -645,9 +654,7 @@ func _inventory_row(root: TreeItem, code: String, location: String, qty: float, 
 
 
 func _mrp() -> void:
-	if not line.erp.explicit_planning:
-		_mrp_flat()
-	elif _mrp_material.is_empty():
+	if _mrp_material.is_empty():
 		_mrp_coverage()
 	else:
 		_mrp_material_list(_mrp_material)
@@ -656,7 +663,7 @@ func _mrp() -> void:
 func _mrp_note() -> String:
 	var summary := plan.summary
 	if summary.is_empty():
-		return "Create demand or an order, then run MRP. Convert selected buy or make proposals explicitly."
+		return "Add demands in Demand Management or create orders, then run MRP. Convert selected buy or make proposals explicitly."
 	return "%d shortage materials   ·   %d buy proposals   ·   %d make proposals   ·   %d late risks   ·   %d/%d covered   ·   %d exceptions" % [
 		summary.shortages.size(), summary.buy, summary.make, summary.late, summary.covered, summary.requirements, plan.exceptions.size()]
 
@@ -773,26 +780,6 @@ func _severity_color(row: TreeItem, severity: int, column: int) -> void:
 
 
 ## The original flat list, kept for the legacy combined-route planning mode.
-func _mrp_flat() -> void:
-	var root := _header(["Material", "Description", "Need date", "MRP element", "Receipt", "Demand", "Projected", "Short", "Document"], _mrp_note())
-	var b := line.erp
-	var i := 0
-	for row in plan.rows:
-		i += 1
-		if _proposals_only and row.proposal.is_empty():
-			continue
-		if not _family.text.is_empty() and not String(row.family).to_lower().contains(_family.text.to_lower()):
-			continue
-		if _date_filter.text.is_valid_float() and float(row.date) > _date_filter.text.to_float() * 60.0:
-			continue
-		_row(root, [row.code, b.catalog.materials[row.code].name, Book.date(row.date), row.kind,
-			_qty(row["in"]), _qty(row["out"]), _qty(row.projected), _qty(row.short), row.doc],
-			{"key": row.proposal if not row.proposal.is_empty() else str(i), "proposal": row.proposal,
-				"detail": "%s · %s · need %s\nAction date %s · unit %s · %s" % [
-					row.kind, row.doc, Book.date(row.date), Book.date(row.action_date) if row.action_date >= 0 else "Past / none",
-					b.catalog.materials[row.code].unit, "Short / late risk" if row.short > 0 else "Covered"]})
-
-
 func _open_material(code: String) -> void:
 	if not code.is_empty() and not plan.coverage.has(code):
 		notice("Select a material in the coverage list. Run MRP first.")
@@ -801,6 +788,117 @@ func _open_material(code: String) -> void:
 	_selected = {}
 	_refresh_actions()
 	_render()
+
+
+## Independent customer demands, earliest due first. Received finished boxes are assigned to the
+## demands of each product by due date (`ERP.demand_coverage`, the same rule the agent API reports).
+func _demands() -> void:
+	var book := line.erp
+	var coverage: Dictionary = book.demand_coverage()
+	var list: Array = book.demands.values()
+	list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.due < b.due or (a.due == b.due and a.id < b.id))
+	var counts := {}
+	for demand in list:
+		var status := _demand_status(demand, int(coverage[demand.id]))
+		counts[status] = int(counts.get(status, 0)) + 1
+	var tally := PackedStringArray()
+	for status in ["Open", "Planned", "Ordered", "In production", "Overdue", "Met", "Met late"]:
+		if counts.has(status):
+			tally.append("%d %s" % [counts[status], status.to_lower()])
+	var root := _header(["Demand", "Material", "Description", "Boxes", "Due", "Received", "Orders", "Met at", "Status"],
+		("%d demands  ·  %s" % [list.size(), "  ·  ".join(tally)] if not list.is_empty() else "No demands yet. Create one or load the examples, then run MRP.")
+		+ "\nReceived finished boxes cover the earliest-due demand of the same product first. Double-click a demand for its orders.")
+	_table.set_column_custom_minimum_width(0, 104)
+	_table.set_column_expand_ratio(2, 2)
+	for demand in list:
+		var covered := int(coverage[demand.id])
+		var item: Dictionary = book.catalog.materials.get(demand.code, {})
+		var orders: Array = demand.get("converted_orders", [])
+		_row(root, [demand.id, demand.code, item.get("name", ""), demand.boxes, Book.date(demand.due),
+			"%d / %d" % [covered, demand.boxes], ", ".join(PackedStringArray(orders)) if not orders.is_empty() else "—",
+			Book.date(demand.met_at) if demand.has("met_at") else "—", _demand_status(demand, covered)],
+			{"key": demand.id, "id": demand.id, "code": demand.code, "orders": orders, "detail": _demand_detail(demand, covered)})
+
+
+## Met / Met late once received boxes cover it; otherwise Overdue past its due time, else how far planning got.
+func _demand_status(demand: Dictionary, covered: int) -> String:
+	if covered >= int(demand.boxes):
+		return "Met late" if float(demand.get("met_at", demand.due)) > float(demand.due) + Book.EPS else "Met"
+	if line.erp.now > float(demand.due):
+		return "Overdue"
+	var statuses := []
+	for id in demand.get("converted_orders", []):
+		statuses.append(line.erp.orders.get(id, {}).get("status", ""))
+	if "In Progress" in statuses:
+		return "In production"
+	if statuses.any(func(status: String) -> bool: return status in ["Created", "Released", "Completed"]):
+		return "Ordered"
+	return "Planned" if not _demand_planned(demand).is_empty() else "Open"
+
+
+## MRP planned orders for the demand's finished good that cover this demand.
+func _demand_planned(demand: Dictionary) -> PackedStringArray:
+	var numbers := PackedStringArray()
+	for number in line.erp.planned_orders:
+		var item: Dictionary = line.erp.planned_orders[number]
+		if item.code == demand.code and demand.id in item.get("docs", [item.doc]):
+			numbers.append("%s%s" % [number, " (firmed)" if item.firmed else ""])
+	return numbers
+
+
+func _demand_detail(demand: Dictionary, covered: int) -> String:
+	var book := line.erp
+	var item: Dictionary = book.catalog.materials.get(demand.code, {})
+	var gap: float = float(demand.due) - float(demand.get("met_at", book.now))
+	var minutes := _qty(snappedf(absf(gap) / 60.0, 0.1))
+	var timing := ("met on time, %s min early" % minutes if gap >= 0.0 else "met %s min late" % minutes) if demand.has("met_at") \
+		else ("due in %s min" % minutes if gap >= 0.0 else "%s min past due" % minutes)
+	var text := "%s · %s · %s · %d shipping boxes · due %s (%s)" % [demand.id, demand.code, item.get("name", ""),
+		demand.boxes, Book.date(demand.due), timing]
+	text += "\nReceived %d of %d boxes%s" % [covered, demand.boxes,
+		" · met at %s" % Book.date(demand.met_at) if demand.has("met_at") else " · %d still to come" % (int(demand.boxes) - covered)]
+	var orders := PackedStringArray()
+	for id in demand.get("converted_orders", []):
+		var order: Dictionary = book.orders.get(id, {})
+		var done := float(order.get("completed", -1.0)) >= 0.0
+		orders.append("%s %s (%s/%s boxes, %s %s)" % [id, order.get("status", "?"), _qty(order.get("received", 0)),
+			_qty(order.get("quantity", order.get("boxes", 0))), "finished" if done else "planned finish",
+			Book.date(order.completed if done else order.get("finish", 0.0))])
+	text += "\nProduction orders: %s" % (", ".join(orders) if not orders.is_empty() else "none")
+	var planned := _demand_planned(demand)
+	if not planned.is_empty():
+		text += " · MRP planned orders: %s (convert them in MRP)" % ", ".join(planned)
+	elif orders.is_empty() and not demand.has("met_at"):
+		text += " · no MRP planned order yet: run MRP"
+	if demand.has("example"):
+		text += " · from example %s" % demand.example
+	return text
+
+
+func _demand_requirements() -> void:
+	var code := String(_selected.get("code", ""))
+	if code.is_empty():
+		notice("Select a demand.")
+		return
+	_set_page(4)
+	if plan.coverage.has(code):
+		_open_material(code)
+	else:
+		notice("Run MRP to see the requirements for %s." % code)
+
+
+func _demand_orders() -> void:
+	if _selected.is_empty():
+		notice("Select a demand.")
+		return
+	var orders: Array = _selected.get("orders", [])
+	if orders.is_empty():
+		notice("%s has no production orders yet. Convert its planned order in MRP." % _selected.id)
+		return
+	_family.clear()
+	_date_filter.clear()
+	_search.set_text(orders[0] if orders.size() == 1 else String(_selected.code))
+	_set_page(5, false)
 
 
 func _orders() -> void:
@@ -812,20 +910,9 @@ func _orders() -> void:
 				"%s %s" % [_qty(order.received), order.unit], order.priority, order.status],
 				{"key": order.id, "id": order.id, "detail": _stage_detail(order)})
 			continue
-		var missing := line.erp.shortages(order) if order.status == "Created" else {}
-		var warning: String = "" if order.status == "Created" else order.warning
-		if order.status in ["Created", "Released"]:
-			var conflicts := line.route_conflicts(order)
-			if not conflicts.is_empty():
-				warning = "Queues behind " + ", ".join(conflicts)
-		if not missing.is_empty():
-			warning += ("\n" if not warning.is_empty() else "") + "Missing " + _amounts(missing)
-		var detail := "%s · %s v%d · %s · BOM v%d\n%s sim min processing estimate · Planned %s to %s\n%s\nReceived %s kg · Packed %d boxes · WIP %s\nConsumed %s\n%s" % [
-			order.id, order.route.id, order.route.version, order.version, order.recipe.bom_version, _qty(order.estimate / 60.0),
-			Book.date(order.start), Book.date(order.finish), _operation_lines(order.route, order.get("progress", {})),
-			_qty(order.received_kg), order.packed, _amounts(line.order_wip(order.id)), _amounts(order.consumed), warning]
-		_row(root, [order.id, order.code, order.route.id, order.boxes, order.received, order.priority, order.status],
-			{"key": order.id, "id": order.id, "detail": detail})
+		_row(root, [order.id, order.code, "Legacy order", order.get("boxes", 0), order.get("received", 0), order.priority, order.status],
+			{"key": order.id, "id": order.id, "detail": "Order without a stage. Cancel it."})
+
 
 
 func _stage_detail(order: Dictionary) -> String:
@@ -1184,23 +1271,7 @@ func _highlight_order() -> void:
 
 
 func _production_form(existing: Dictionary = {}) -> void:
-	if line.erp.explicit_planning:
-		_stage_form(existing)
-		return
-	var fields := [["version", "Production version", []]]
-	if existing.is_empty():
-		fields = [["code", "Finished material", "FG-1002"], ["boxes", "Shipping boxes", "13"],
-			["start", "Start after sim minutes", "0"], ["priority", "Priority 1–9", "5"]] + fields
-	_form("Create production order" if existing.is_empty() else "Select production version", fields,
-		func(v: Dictionary) -> String:
-			if v.version.is_empty():
-				return "Choose an eligible production version."
-			if not existing.is_empty():
-				return line.erp.select_version(existing.id, v.version)
-			return _result(line.erp.create_order(v.code, v.boxes.to_int(),
-				line.erp.now + _number(v.start) * 60.0, v.priority.to_int(), v.version)),
-		func(inputs: Dictionary, preview: Label, refill: bool) -> void:
-			_update_version_picker(inputs, preview, refill, existing))
+	_stage_form(existing)
 
 
 func _stage_form(existing: Dictionary = {}) -> void:
@@ -1268,63 +1339,28 @@ Immediate components %s
 		"Available to reserve" if gaps.is_empty() else "Release blocked · " + _amounts(gaps)]
 
 
-func _update_version_picker(inputs: Dictionary, preview: Label, refill: bool, existing: Dictionary) -> void:
-	var book := line.erp
-	var code: String = inputs.code.text.strip_edges() if existing.is_empty() else existing.code
-	var boxes: int = inputs.boxes.text.to_int() if existing.is_empty() else existing.boxes
-	var when: float = book.now + _number(inputs.start.text) * 60.0 if existing.is_empty() else maxf(book.now, existing.start)
-	var picker: OptionButton = inputs.version
-	if refill:
-		var wanted := String(picker.get_selected_metadata()) if picker.selected >= 0 else String(existing.get("version", ""))
-		picker.clear()
-		for row in book.catalog.production_versions.values():
-			if row.product != code:
-				continue
-			var route := book.catalog.route_for(code, boxes, when, row.id, false)
-			if not route.error.is_empty():
-				continue
-			var unavailable: bool = route.operations.any(func(op: Dictionary) -> bool: return not op.available)
-			picker.add_item("%s · %s%s" % [row.id, route.description, " · Offline" if unavailable else ""])
-			var index := picker.item_count - 1
-			picker.set_item_metadata(index, row.id)
-			picker.set_item_disabled(index, unavailable)
-			if not unavailable and (picker.selected < 0 or wanted == row.id):
-				picker.select(index)
-		if picker.selected >= 0 and picker.is_item_disabled(picker.selected):
-			picker.select(-1)
-	if picker.selected < 0:
-		preview.text = "No available version for this SKU, lot size and date."
-		return
-	var recipe := book.catalog.recipe(code, boxes)
-	if not recipe.error.is_empty():
-		preview.text = recipe.error
-		return
-	var route := book.catalog.route_for(code, boxes, when, String(picker.get_selected_metadata()))
-	if not route.error.is_empty():
-		preview.text = route.error
-		return
-	var conflicts := line.route_conflicts({"id": existing.get("id", ""), "route": route})
-	var shared := PackedStringArray()
-	for operation in [route.operations[0], route.operations[3]]:
-		var owner := line.order_at(StringName(operation.equipment))
-		if not owner.is_empty():
-			shared.append("%s · %s" % [operation.description, owner.id])
-	preview.text = "BOM v%d · %s kg · %.1f sim min processing estimate\n%s\n%s%s" % [
-		route.bom_version, _qty(recipe.target), book.catalog.estimate(recipe, route) / 60.0,
-		_operation_lines(route), "Queues behind " + ", ".join(conflicts) if not conflicts.is_empty()
-			else "No oven or coater conflict.",
-		" Shared now · " + ", ".join(shared) if not shared.is_empty() else ""]
-
-
-
 func _new_order() -> void:
 	_production_form()
 
 
 func _new_demand() -> void:
-	_form("Create independent demand", [["code", "Finished material", "FG-1002"],
+	var catalog := line.erp.catalog
+	var products := []
+	var first := String(_selected.get("code", ""))
+	for code in catalog.materials:
+		var item: Dictionary = catalog.materials[code]
+		if item.type != "FERT" or not item.active:
+			continue
+		var option := [code, "%s · %s" % [code, item.name]]
+		if code == first:
+			products.push_front(option)
+		else:
+			products.append(option)
+	_form("Create independent demand", [["code", "Finished material", products],
 		["boxes", "Shipping boxes", "13"], ["due", "Due after sim minutes", "10"]],
 		func(v: Dictionary) -> String:
+			if not v.boxes.is_valid_int() or v.boxes.to_int() <= 0:
+				return "Enter a whole number of shipping boxes."
 			return _result(line.erp.create_demand(v.code, v.boxes.to_int(), line.erp.now + _number(v.due) * 60.0)))
 
 
@@ -1357,28 +1393,6 @@ func _priority() -> void:
 			return error)
 
 
-func _setup() -> void:
-	var b := line.erp
-	var alternate: Dictionary = b.catalog.center_at(&"Coater02")
-	_form("Setup times for future releases", [["coat", "Coater 01 · sim minutes", _qty(b.coat_setup_seconds / 60.0)],
-		["alternate", "Coater 02 · sim minutes", _qty(alternate.technical.setup_seconds / 60.0)],
-		["pack", "Packaging · sim minutes", _qty(b.pack_setup_seconds / 60.0)]],
-		func(v: Dictionary) -> String:
-			var coat := _number(v.coat)
-			var coat2 := _number(v.alternate)
-			var pack := _number(v.pack)
-			for duration in [coat, coat2, pack]:
-				if not Line.Settings.Master.number(duration, 0, 1440):
-					return "Enter 0–1440 simulated minutes."
-			b.coat_setup_seconds = coat * 60.0
-			b.pack_setup_seconds = pack * 60.0
-			b.catalog.center_at(&"Coater").technical.setup_seconds = b.coat_setup_seconds
-			b.catalog.center_at(&"Packer").technical.setup_seconds = b.pack_setup_seconds
-			alternate.technical.setup_seconds = coat2 * 60.0
-			b.changed()
-			return "")
-
-
 func _order_action(action: String) -> void:
 	var id := String(_selected.get("id", ""))
 	if id.is_empty():
@@ -1401,7 +1415,7 @@ func _confirm_order(status: String) -> void:
 func _transfer() -> void:
 	_form("Post location transfer", [["code", "Material", _selected.get("code", "RM-FLOUR")],
 		["qty", "Quantity in base unit", "25"], ["source", "From location", "RM-WH"],
-		["target", "To location", "RM-STAGE"], ["reason", "Reason", "Manual replenishment"]],
+		["target", "To location", "BATTER-IN"], ["reason", "Reason", "Manual replenishment"]],
 		func(v: Dictionary) -> String:
 			return line.erp.manual_transfer(v.code, _number(v.qty), v.source, v.target, v.reason))
 
@@ -1424,7 +1438,7 @@ func _convert() -> void:
 		notice("Select a purchase or planned production proposal.")
 		return
 	var item: Dictionary = plan.proposals.get(key, {})
-	if line.erp.explicit_planning and not item.is_empty():
+	if not item.is_empty():
 		var fields := [["quantity", "Quantity (shipping boxes for finished goods)", item.get("quantity", item.qty)]]
 		if item.type == "Make":
 			fields.append(["start", "Planned start at simulated minute", maxf(line.erp.now, item.start) / 60.0])
@@ -1620,15 +1634,22 @@ func _locate() -> void:
 	locate_requested.emit(location)
 
 
+## A form without fields is a yes/no question: the question goes in the body, wrapped, because the
+## window title is one line and cuts a long question off with an ellipsis.
 func _form(title: String, fields: Array, submit: Callable, update: Callable = Callable()) -> void:
 	var dialog := ConfirmationDialog.new()
-	dialog.title = title
+	dialog.title = "Please confirm" if fields.is_empty() else title
 	dialog.ok_button_text = "Confirm"
 	dialog.dialog_hide_on_ok = false
 	add_child(dialog)
 	var form := VBoxContainer.new()
 	form.custom_minimum_size.x = 440
 	dialog.add_child(form)
+	if fields.is_empty():
+		var question := _label(title, 15, Color.WHITE)
+		question.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		question.custom_minimum_size.x = 440
+		form.add_child(question)
 	var inputs := {}
 	for field in fields:
 		form.add_child(_label(field[1], 14, Color.WHITE))

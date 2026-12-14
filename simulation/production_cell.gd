@@ -1,9 +1,17 @@
 extends RefCounted
 ## Reusable stock-to-stock cell. Jobs use the line's existing worker and cart reservations.
+##
+## Inputs held in a pipe tank (catalog PIPE_LOCATIONS) are pumped in without carts, and a cell without
+## an output dock pumps its output into the tank its material is received at.
 const Storage = preload("res://simulation/storage.gd")
 const Machine = preload("res://simulation/machine.gd")
 const Standards = preload("res://erp/production_standards.gd")
 const EPS := Storage.MASS_EPSILON
+## What a batch cell is doing while a batch runs, by stage.
+const BATCH_STATES := {"batter": "Mixing batter", "cream": "Mixing", "temper": "Melting and tempering",
+	"gum_mix": "Mixing", "nut_roast": "Roasting"}
+## What an inline line is doing while product is inside, by stage.
+const LINE_STATES := {"bake": "Baking", "fill": "Filling and cutting", "coat": "Enrobing and cooling"}
 
 var inputs := {}
 var output: Storage
@@ -19,6 +27,9 @@ var cohorts: Array = []
 var batch_count := 0
 var handling := false
 var state := "Idle"
+## Inputs pumped from a pipe tank: material code -> tank location. Filled on the first step.
+var piped := {}
+var _piped_known := false
 
 
 func _init(operation: Dictionary, recipe: Dictionary, model: Machine = null) -> void:
@@ -40,6 +51,13 @@ func advance(line, order: Dictionary, run: Dictionary) -> void:
 		state = "Setup / Changeover"
 		machine.record(0.0, dt / 3600, Machine.State.SETUP)
 		return
+	if not _piped_known:
+		_piped_known = true
+		for code in inputs:
+			var location: String = line.erp.catalog.materials[code].location
+			if location in line.erp.catalog.PIPE_LOCATIONS:
+				piped[code] = location
+	_pump_in(line, order)
 	var before := produced + partial
 	match standard.model:
 		"batch":
@@ -47,7 +65,7 @@ func advance(line, order: Dictionary, run: Dictionary) -> void:
 				_charge(line, order)
 			if remaining > EPS:
 				remaining = maxf(0.0, remaining - dt * factor)
-				state = "Mixing" if _raw_batch(order) else "Coating"
+				state = BATCH_STATES.get(order.stage, "Mixing") if _raw_batch(order) else "Coating"
 				if remaining <= EPS:
 					output.apply_transfer(batch_output, 0)
 					produced += batch_output
@@ -61,10 +79,14 @@ func advance(line, order: Dictionary, run: Dictionary) -> void:
 				state = "Ready" if output.quantity > EPS else "Waiting for input carts"
 		"residence":
 			_cool(line, order, dt, factor)
+		"line":
+			_line(line, order, dt, factor)
 		"packaging":
 			_pack(line, order, dt, factor)
 		_:
 			_process(line, order, dt, factor)
+	if _pump_out(line, order) and remaining <= EPS:
+		state = "Waiting for tank space"
 	var made := produced + partial - before
 	var rate: float = line.erp.catalog.Standards.kg_per_hour(standard, order.recipe.spec)
 	machine.configured_rate = rate * factor
@@ -94,6 +116,66 @@ func _process(line, order: Dictionary, dt: float, factor: float) -> void:
 	line.erp.flow(order.code, amount, "", "WIP", "WIP Produced", order.stage)
 	line._record_scrap(order, amount, standard.yield_factor)
 	state = "Running"
+
+
+## Inline line: product enters at the rate once every input is there, stays `residence_seconds`
+## inside (baking and cooling, book cooling, enrobing and cooling) and leaves as the order's output.
+## The transformation and any yield loss are booked as product enters.
+func _line(line, order: Dictionary, dt: float, factor: float) -> void:
+	var rates: Dictionary = order.recipe.mass_inputs
+	var step_limit: float = line.erp.catalog.Standards.kg_per_hour(standard, order.recipe.spec) * factor * dt / 3600
+	var amount := minf(step_limit, minf(standard.internal_kg - inside, order.recipe.target - fed))
+	for code in inputs:
+		amount = minf(amount, inputs[code].quantity / rates[code])
+	if amount > EPS:
+		for code in inputs:
+			line.erp.flow(code, inputs[code].remove(amount * rates[code]), "WIP", "", "WIP Used", "Line input")
+		inside += amount
+		fed += amount
+		cohorts.append([line.erp.now + standard.residence_seconds, amount])
+		line.erp.flow(order.code, amount, "", "WIP", "WIP Produced", order.stage)
+		line._record_scrap(order, amount, standard.yield_factor)
+		line._start_stage()
+	var exit_room := minf(step_limit, output.free_space())
+	while not cohorts.is_empty() and cohorts[0][0] <= line.erp.now and exit_room > EPS:
+		var ready := minf(cohorts[0][1], exit_room)
+		exit_room -= ready
+		output.apply_transfer(ready, 0)
+		inside -= ready
+		produced += ready
+		cohorts[0][1] -= ready
+		line._add_progress(order.stage, ready)
+		if cohorts[0][1] <= EPS:
+			cohorts.pop_front()
+	if inside > EPS:
+		state = LINE_STATES.get(order.stage, "Running")
+	elif output.free_space() <= EPS:
+		state = "Blocked"
+	elif fed + EPS >= order.recipe.target:
+		state = "Waiting for output cart"
+	else:
+		state = "Waiting for input carts" if piped.size() < inputs.size() else "Waiting for tank supply"
+
+
+## Pumps tank inputs into the cell's input buffers, up to what the order still needs.
+func _pump_in(line, order: Dictionary) -> void:
+	for code in piped:
+		var location: String = piped[code]
+		var amount := minf(inputs[code].free_space(), minf(line.erp.stock(code, location), float(order.remaining.get(code, 0.0))))
+		if amount > EPS:
+			line.erp._consume(order, code, amount, location, "Pumped from " + String(line.erp.catalog.locations[location]).to_lower())
+			inputs[code].apply_transfer(amount, 0)
+
+
+## A cell without an output dock pumps finished output into its tank as far as the tank has room.
+## Returns true when output is waiting because the tank is full.
+func _pump_out(line, order: Dictionary) -> bool:
+	if not String(order.route.operations[0].get("output_port", "")).is_empty() or output.quantity <= EPS:
+		return false
+	var amount := minf(output.quantity, line.erp.tank_room(order.recipe.spec.location))
+	if amount > EPS:
+		line.erp.receive_stage(order, output.remove(amount))
+	return output.quantity > EPS
 
 
 func _cool(line, order: Dictionary, dt: float, factor: float) -> void:
@@ -221,7 +303,7 @@ func jobs(line, run: Dictionary, order: Dictionary) -> Array:
 					result.append(line._move(outbound, cart_type.Site.PALLET_DOCK, line.layout.port(&"Palletizer", &"cart_dock"), "Deliver boxed wafers"))
 			elif line.sfg_dock == null and line._sfg_fits(outbound):
 				result.append(line._move(outbound, cart_type.Site.SFG_DOCK, stock_point, "Deliver " + order.code))
-		elif output.quantity > EPS:
+		elif output.quantity > EPS and not String(out_port).is_empty():
 			result.append(line._handling(kinds.CELL_OUTPUT, outbound, "Load " + order.code))
 		else:
 			result.append(line._move(outbound, cart_type.Site.PARKING, outbound.home, "Return output cart"))
@@ -233,7 +315,7 @@ func jobs(line, run: Dictionary, order: Dictionary) -> Array:
 			result.append(line._move(pallet, cart_type.Site.PARKING, pallet.home, "Return carton cart"))
 	# Hold carts only during an actual delivery or collection, to preserve the shared pool.
 	if active and run.setup <= EPS:
-		if outbound == null and output.quantity > EPS:
+		if outbound == null and output.quantity > EPS and not String(out_port).is_empty():
 			var cart = line._parked_category("cooked")
 			if cart != null:
 				var load_limit: float = minf(cart.stock.capacity, output.capacity)
@@ -250,7 +332,7 @@ func jobs(line, run: Dictionary, order: Dictionary) -> Array:
 					result.append(line._move(cart, cart_type.Site.CELL_IN, line.layout.port(run.equipment, in_port), "Bring batch ingredients"))
 		elif intake == null and line.sfg_dock == null:
 			for code in inputs:
-				if float(order.remaining.get(code, 0)) <= EPS or inputs[code].free_space() <= EPS or line.erp.stock(code, "SFG-WH") <= EPS:
+				if piped.has(code) or float(order.remaining.get(code, 0)) <= EPS or inputs[code].free_space() <= EPS or line.erp.stock(code, "SFG-WH") <= EPS:
 					continue
 				var cart = line._parked_category("cooked")
 				if cart != null:
@@ -343,7 +425,9 @@ func wip(order: Dictionary) -> Dictionary:
 	var totals := {order.code: output.quantity + batch_output}
 	for code in inputs:
 		totals[code] = inputs[code].quantity
-	if inside + partial > EPS:
+	if standard.model == "line":
+		totals[order.code] = float(totals[order.code]) + inside
+	elif inside + partial > EPS:
 		totals[order.recipe.input] = float(totals.get(order.recipe.input, 0)) + inside + partial
 	return totals
 

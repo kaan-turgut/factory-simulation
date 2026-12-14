@@ -32,7 +32,7 @@ const LINKS := {
 }
 
 const LINKED_GROUPS := [[&"Extruder", &"Hopper"], [&"Packer", &"PackagingWIP", &"Palletizer"]]
-const SUPPLY_STATIONS := {"COAT-IN": &"Coater", "COAT-IN-02": &"Coater02", "PACK-IN": &"Packer", "CREAM-IN": &"CreamMixer", "PACK-IN-02": &"Packer02",
+const SUPPLY_STATIONS := {"BATTER-IN": &"BatterMixer", "TEMPER-IN": &"CoatingKitchen", "PACK-IN": &"Packer", "CREAM-IN": &"CreamMixer", "PACK-IN-02": &"Packer02",
 	"GUM-IN": &"GumMixer", "GUM-PAN-IN": &"GumPan02", "GUM-PACK-IN": &"WalletPacker",
 	"NUT-IN": &"NutRoaster", "NUT-PACK-IN": &"PouchPacker"}
 ## Supply locations used by several neighbouring stations. Deliveries go to the station
@@ -188,11 +188,14 @@ func _load(dimensions: Vector2i, directory: String, snapshot: Dictionary, legacy
 		_define(Placement.new(&"SFGWarehouse", StringName(row.kind), Vector2i(int(row.cell[0]), int(row.cell[1])),
 			Vector2i(int(row.size[0]), int(row.size[1])), row.height, row.elevation, int(row.turns),
 			Vector4i(int(row.clearance[0]), int(row.clearance[1]), int(row.clearance[2]), int(row.clearance[3])), ports, row.movable))
-	var required := {&"Platform":[&"pick_0", &"pick_1"], &"Stairs":[], &"Hopper":[&"drop_0", &"drop_1", &"outlet"],
-		&"Extruder":[&"feed", &"raw_dock"], &"Oven":[&"raw_dock", &"cooked_dock"], &"Oven02":[&"raw_dock", &"cooked_dock"],
-		&"Coater":[&"cooked_dock", &"coated_dock", &"supply"], &"Coater02":[&"cooked_dock", &"coated_dock", &"supply"],
-		&"Packer":[&"belt_out", &"supply"], &"PackagingWIP":[&"coated_dock"],
-		&"Palletizer":[&"belt_in"], &"Warehouse":[], &"RawParking":[], &"CookedParking":[], &"CoatedParking":[], &"RawWarehouse":[], &"SFGWarehouse":[&"stock_dock"]}
+	var required := {&"Packer":[&"belt_out", &"supply"], &"PackagingWIP":[&"coated_dock"],
+		&"Palletizer":[&"belt_in"], &"Warehouse":[], &"CookedParking":[], &"CoatedParking":[], &"RawWarehouse":[], &"SFGWarehouse":[&"stock_dock"]}
+	if objects.has(&"Platform"):
+		# Plans from before the wafer line rebuild keep the mezzanine, extruder, batch ovens and coaters.
+		required.merge({&"Platform":[&"pick_0", &"pick_1"], &"Stairs":[], &"Hopper":[&"drop_0", &"drop_1", &"outlet"],
+			&"Extruder":[&"feed", &"raw_dock"], &"Oven":[&"raw_dock", &"cooked_dock"], &"Oven02":[&"raw_dock", &"cooked_dock"],
+			&"Coater":[&"cooked_dock", &"coated_dock", &"supply"], &"Coater02":[&"cooked_dock", &"coated_dock", &"supply"],
+			&"RawParking":[]})
 	for key in required:
 		if not objects.has(key):
 			return "factory_layout.json: missing required equipment %s." % key
@@ -380,7 +383,7 @@ func _numbers(values: Variant, count: int, whole: bool, low: float = 0.0) -> boo
 
 
 func supply_point(location: String, plan: Dictionary = objects) -> Vector3:
-	if location == "RM-STAGE":
+	if location == "RM-STAGE" and plan.has(&"Platform"):
 		if not legacy:
 			# On the deck, at the foot of the freight lift's exit.
 			return plan[&"Platform"].local_point(grid, FREIGHT_LIFT_STAGE)
@@ -388,7 +391,7 @@ func supply_point(location: String, plan: Dictionary = objects) -> Vector3:
 		if plan[&"Platform"].ports.has(&"stage"):
 			return port(&"Platform", &"stage", plan)
 		return grid.to_world(Vector2(1.0, 10.0))
-	if SUPPLY_STATIONS.has(location):
+	if SUPPLY_STATIONS.has(location) and plan.has(SUPPLY_STATIONS[location]):
 		return port(SUPPLY_STATIONS[location], &"supply", plan)
 	if location == "RM-WH":
 		var room: Placement = plan[&"RawWarehouse"]
@@ -432,7 +435,7 @@ const FREIGHT_LIFT_SIZE := Vector2(2.2, 2.0)
 
 
 func has_freight_lift(plan: Dictionary = objects) -> bool:
-	return not legacy and plan[&"Platform"].elevation > 0.5
+	return not legacy and plan.has(&"Platform") and plan[&"Platform"].elevation > 0.5
 
 
 func freight_lift_base(plan: Dictionary = objects) -> Vector3:
@@ -574,7 +577,7 @@ func crew_home(index: int) -> Vector3:
 
 func cart_home(index: int, raw: bool) -> Vector3:
 	var offsets := [0.0, 1.55, 3.1, 6.75, 8.4, 10.05]
-	var parking := objects[&"RawParking" if raw else &"CookedParking"]
+	var parking := objects[&"RawParking" if raw and objects.has(&"RawParking") else &"CookedParking"]
 	var left: float = -parking.size.x * 0.5
 	var x: float = left + 0.75 + index * 1.62 if raw else left + 1.0 + offsets[index]
 	return parking.local_point(grid, Vector3(x, 0, -0.1))
@@ -931,8 +934,10 @@ func _validate_footprint(item: Placement, plan: Dictionary) -> String:
 
 
 func _platform_supports(plan: Dictionary) -> Array[Rect2]:
-	var deck: Placement = plan[&"Platform"]
 	var result: Array[Rect2] = []
+	if not plan.has(&"Platform"):
+		return result
+	var deck: Placement = plan[&"Platform"]
 	for x in [-1.0, 1.0]:
 		for z in [-1.0, 1.0]:
 			var offset := Vector3(x * (deck.size.x * 0.5 - 0.23), 0, z * (deck.size.y * 0.5 - 0.23))
@@ -941,6 +946,16 @@ func _platform_supports(plan: Dictionary) -> Array[Rect2]:
 
 
 func _validate_connections(plan: Dictionary) -> String:
+	var problem := _validate_mezzanine(plan)
+	if not problem.is_empty():
+		return problem
+	return _validate_routes(plan)
+
+
+## Plans from before the wafer line rebuild: the extruder, its hopper and the platform crew's walk.
+func _validate_mezzanine(plan: Dictionary) -> String:
+	if not plan.has(&"Platform"):
+		return ""
 	if not port(&"Extruder", &"feed", plan).is_equal_approx(port(&"Hopper", &"outlet", plan)):
 		return "The hopper outlet must align with the extruder feed."
 	var deck: Placement = plan[&"Platform"]
@@ -956,6 +971,10 @@ func _validate_connections(plan: Dictionary) -> String:
 				or _segment_hits(pick, drop, Rect2(hopper.footprint()).grow(0.18)) \
 				or _segment_hits(pick, drop, sacks):
 			return "A platform worker would lose access to the hopper."
+	return ""
+
+
+func _validate_routes(plan: Dictionary) -> String:
 	var obstacles := _obstacles(plan)
 	var docks := _dock_points(plan)
 	var areas := _dock_areas(docks)
@@ -984,9 +1003,12 @@ func _validate_connections(plan: Dictionary) -> String:
 	for slot in warehouse_position_count(plan):
 		if not _path_clear(warehouse_approach(slot, plan), lift_from_slot(slot, plan), 0.88, obstacles):
 			return "A forklift return route would be obstructed."
-	var supply_stops: Array[Vector3] = [supply_point("RM-WH", plan), supply_ground_point("RM-STAGE", plan)]
+	var supply_stops: Array[Vector3] = [supply_point("RM-WH", plan)]
+	if plan.has(&"Platform"):
+		supply_stops.append(supply_ground_point("RM-STAGE", plan))
 	for location in SUPPLY_STATIONS:
-		supply_stops.append(supply_point(location, plan))
+		if plan.has(SUPPLY_STATIONS[location]):
+			supply_stops.append(supply_point(location, plan))
 	if not _lane_clear(supply_stops, supply_lane, 0.75, obstacles):
 		return "A material handler route would be obstructed."
 	for key: StringName in LINKS:
@@ -1006,20 +1028,14 @@ func _validate_connections(plan: Dictionary) -> String:
 
 
 func _dock_points(plan: Dictionary) -> Array[Vector3]:
-	var points: Array[Vector3] = [
-		port(&"Extruder", &"raw_dock", plan), port(&"Oven", &"raw_dock", plan),
-		port(&"Oven", &"cooked_dock", plan), port(&"Coater", &"cooked_dock", plan),
-		port(&"Oven02", &"raw_dock", plan), port(&"Oven02", &"cooked_dock", plan),
-		port(&"Coater02", &"cooked_dock", plan), port(&"Coater", &"coated_dock", plan),
-		port(&"Coater02", &"coated_dock", plan), port(&"PackagingWIP", &"coated_dock", plan),
-		port(&"SFGWarehouse", &"stock_dock", plan)
-	]
+	var points: Array[Vector3] = [port(&"PackagingWIP", &"coated_dock", plan), port(&"SFGWarehouse", &"stock_dock", plan)]
 	for item: Placement in plan.values():
-		for name in [&"input_dock", &"output_dock", &"cart_dock"]:
-			if item.ports.has(name):
+		for name in [&"input_dock", &"output_dock", &"cart_dock", &"raw_dock", &"cooked_dock", &"coated_dock"]:
+			if item.ports.has(name) and item.id != &"PackagingWIP":
 				points.append(item.port(grid, name))
 	for index in MAX_CARTS:
-		points.append(cart_home(index, true))
+		if plan.has(&"RawParking"):
+			points.append(cart_home(index, true))
 		points.append(cart_home(index, false))
 		points.append(coated_cart_home(index))
 	return points

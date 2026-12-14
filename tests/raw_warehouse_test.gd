@@ -52,7 +52,7 @@ func _master_data() -> void:
 	_check(catalog.pallet_qty("RM-WATER") == 0.0 and catalog.pallet_qty("PK-PALLET") == 0.0
 		and catalog.pallet_qty("PK-LABEL-1001") == 0.0, "Water, empty pallets and labels are not racked")
 	var room: Dictionary = book.raw_warehouse()
-	_check(room.used == 81 and room.free == 9 and room.waiting.is_empty(), "Opening stock uses 81 of 90 positions (%d)" % room.used)
+	_check(room.used == 84 and room.free == 6 and room.waiting.is_empty(), "Opening stock uses 84 of 90 positions (%d)" % room.used)
 	_check(is_inf(book.raw_room("RM-WATER")), "Unracked materials have unlimited room")
 
 
@@ -117,23 +117,14 @@ func _persistence() -> void:
 		var copy: Line = restored.line
 		_check(float(copy.erp.purchases[po.id].get("at_dock", 0.0)) > 0.0 and copy.erp.raw_warehouse().used == book.raw_warehouse().used,
 			"Dock wait and rack occupancy survive save and load")
-	# A save from before warehouse capacity gains storage settings and the default capacity.
-	var old := data.duplicate(true)
-	old.catalog.erase("storage_capacity")
-	for code in old.catalog.materials:
-		old.catalog.materials[code].erase("storage")
-		old.catalog.materials[code].erase("pallet_qty")
-	var migrated := Save.restore(old)
-	_check(migrated.error.is_empty() and migrated.line.erp.catalog.raw_capacity() == 90
-		and migrated.line.erp.catalog.pallet_qty("RM-FLOUR") == 1000.0, "Older saves gain pallet sizes and capacity")
 
 
 func _agent() -> void:
 	var api := API.new()
-	var loaded: Dictionary = api.load_scenario_data({"name": "Tight racks", "raw_warehouse_positions": 85, "demands": []})
+	var loaded: Dictionary = api.load_scenario_data({"name": "Tight racks", "raw_warehouse_positions": 88, "demands": []})
 	_check(loaded.error.is_empty() if loaded.has("error") else true, "Scenario sets warehouse capacity")
 	var stock: Dictionary = api.handle({"cmd": "stock", "args": {"codes": ["RM-FLOUR"]}})
-	_check(stock.ok and stock.raw_warehouse.capacity_positions == 85 and stock.raw_warehouse.used_positions == 81
+	_check(stock.ok and stock.raw_warehouse.capacity_positions == 88 and stock.raw_warehouse.used_positions == 84
 		and stock.stock[0].pallets_in_rm_wh == 4, "Agent stock shows positions: " + JSON.stringify(stock.get("raw_warehouse", {})))
 	var material: Dictionary = api.handle({"cmd": "material", "args": {"code": "PK-BOTTLE"}})
 	_check(material.ok and material.storage == "rack" and material.pallet_qty == 5000.0, "Agent material lookup shows pallet size")

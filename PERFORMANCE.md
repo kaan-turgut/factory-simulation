@@ -188,3 +188,14 @@ Godot 4.7.2 Compatibility, Apple M4 Pro, 1280 × 800, uncapped with vsync off, d
 | Zoned plan, 192 × 72 m | 6.90 / 7.00 | 145 | 1,410 | 1,028,969 | 5,305 |
 
 The larger building is framed from further away, so fewer detail meshes are inside their visibility ranges. The room walls add about 300 nodes and are merged per wall run. Walls between the camera and its focus switch to a low stub instead of fading, so the cutaway adds no transparency.
+
+## Rebuilt wafer process (Dec 2026)
+
+Same setup as the zoned-plan entry above (`tools/dev/fps.gd`, two runs, identical results). The old extruder, mezzanine, ovens, coaters, spreader, cutter and tunnel were replaced by the batter mixer, two baking lines, the filling line, the coating kitchen and two coating lines.
+
+| Build | Frame p50 / p95, ms | FPS | Draw calls p50 | Primitives p50 | Nodes |
+|---|---|---|---|---|---|
+| Old wafer machines (previous commit) | 6.90 / 7.00 | 145 | 1,410 | 1,028,969 | 5,305 |
+| New wafer lines | 6.89 / 8.2 | 145 | 1,385 | 1,063,709 | 5,013 |
+
+The Blender models merge per material like the nut line. Wafer sheets on the baking lines are triplanar-textured boxes, not instanced meshes. The p95 is about 1 ms higher than before; p50 is unchanged.

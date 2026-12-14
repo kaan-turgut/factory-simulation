@@ -8,5 +8,15 @@
     "capacity_kg": 2000,
     "unit": "kg",
     "note": "One shared semi-finished area for both lines: pallet racks for boxed wafer blocks and coated wafers, shelving for wafer sheets, floor bays for cream tubs and gum bins. Shipped plans peak at about 840-1330 kg. A cart that would overfill it waits at its machine, so the stage backs up."
+  },
+  "BATTER-TANK": {
+    "capacity_kg": 600,
+    "unit": "kg",
+    "note": "Stirred holding tank between the batter mixer and both baking lines. A batch waits in the mixer until it fits."
+  },
+  "COAT-TANK": {
+    "capacity_kg": 900,
+    "unit": "kg",
+    "note": "Heated tanks of tempered coating in the coating kitchen, piped to both enrobers. A melt waits in the kettle until it fits."
   }
 }

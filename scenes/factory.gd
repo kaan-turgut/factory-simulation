@@ -17,8 +17,8 @@ const START_MENU := "res://scenes/start_menu.tscn"
 const AgentLink = preload("res://agent/agent_link.gd")
 
 @export var building_cells := Vector2i.ZERO
-@export var erp_enabled := true
-@export var explicit_planning := true
+## The factory always runs with ChocoERP; the sandbox without it was removed with the old wafer line.
+var erp_enabled := true
 @export var resume_saved := true
 
 var terminal: ERPWindow
@@ -66,7 +66,7 @@ func _ready() -> void:
 	var opening_new: bool = request.get("new", false)
 	line = Line.new(Layout.new(building_cells))
 	if erp_enabled:
-		line.enable_erp(explicit_planning)
+		line.enable_erp()
 		if not _instance_id.is_empty() and opening_new:
 			# Each new instance gets its own supplier luck; unsaved runs and tests keep the fixed seed.
 			line.erp.supply_risk.seed = randi()
@@ -304,6 +304,9 @@ func _toggle_build() -> void:
 
 
 func _set_build_mode(enabled: bool) -> void:
+	if enabled and _agent_link != null:
+		hud.set_hint(_agent_clock_hint())
+		return
 	if _placing:
 		_end_placement()
 	_build_mode = enabled
@@ -367,7 +370,7 @@ func _update_build_panel() -> void:
 		return
 	var center := line.erp.catalog.center_at(item.id) if line.erp != null else {}
 	var title := String(center.get("description", {
-		&"Hopper": "Ingredient hopper", &"Warehouse": "Finished goods warehouse",
+		&"Warehouse": "Finished goods warehouse",
 		&"PackagingWIP": "Packaging WIP", &"Palletizer": "Palletizing bays", &"SFGWarehouse": "Semi-finished stock"
 	}.get(item.id, String(item.id).capitalize())))
 	var footprint := item.footprint()
@@ -503,8 +506,8 @@ func _update_cursor(point: Vector2) -> void:
 	var elevation := 0.0
 	var hit := grid_view.project(camera, point)
 	if not _placing:
-		var deck := line.layout.objects[&"Platform"]
-		var upper := grid_view.project(camera, point, deck.elevation)
+		var deck: Line.Layout.Placement = line.layout.objects.get(&"Platform")
+		var upper := grid_view.project(camera, point, deck.elevation) if deck != null else Vector3.INF
 		if upper != Vector3.INF and deck.footprint().has_point(grid.cell_at(upper)):
 			hit = upper
 			elevation = deck.elevation
@@ -568,6 +571,9 @@ func _update_selection_grid() -> void:
 
 
 func _set_playing(enabled: bool) -> void:
+	if not enabled and _agent_link != null:
+		hud.set_hint(_agent_clock_hint())
+		return
 	if enabled and _build_mode:
 		hud.set_hint("Exit Build Mode with B, then press Play.")
 		return
@@ -580,6 +586,9 @@ func _set_playing(enabled: bool) -> void:
 
 
 func _set_speed(value: int) -> void:
+	if _agent_link != null:
+		hud.set_hint(_agent_clock_hint())
+		return
 	line.set_multiplier(value)
 	_refresh()
 
@@ -597,14 +606,10 @@ func _set_setting(key: StringName, value: float) -> void:
 	if not accepted:
 		if Line.Settings.TECHNICAL.has(key) and not line.order_at(StringName(Line.Settings.TECHNICAL[key][0])).is_empty():
 			message = "This work center is committed to an order."
-		elif key == &"batch_capacity" and not line.oven.can_load():
-			message = "Wait until the cooked batch has been unloaded."
 		else:
 			message = "Capacity must cover current and reserved stock."
-	elif key in [&"floor_count", &"raw_count", &"cooked_count", &"coated_cart_count"]:
-		if not erp_enabled:
-			message = "Fleet size takes effect when the sandbox restarts."
-		elif line.sync_fleet():
+	elif key in [&"floor_count", &"cooked_count", &"coated_cart_count"]:
+		if line.sync_fleet():
 			message = "Fleet updated."
 		else:
 			message = "Fleet size changes as soon as no orders are running."
@@ -635,7 +640,7 @@ func _rebuild_world() -> void:
 		grid_view.queue_free()
 	grid_view = GridView.new()
 	add_child(grid_view)
-	grid_view.configure(layout.grid, layout.objects[&"Platform"])
+	grid_view.configure(layout.grid, layout.objects.get(&"Platform"))
 	grid_view.set_grid_visible(_show_grid or _build_mode)
 	camera.fit_factory(layout.grid.to_world(Vector2(layout.grid.size) * 0.5), layout.grid.size)
 
@@ -671,15 +676,14 @@ func _locate_stock(location: String) -> void:
 	match location:
 		"RM-WH": _select(&"RawWarehouse")
 		"SFG-WH": _select(&"SFGWarehouse")
-		"SFG-DECK": _select(&"Platform")
-		"RM-STAGE": _select(&"Platform")
-		"COAT-IN": _select(&"Coater")
-		"COAT-IN-02": _select(&"Coater02")
+		"BATTER-IN", "BATTER-TANK": _select(&"BatterMixer")
+		"TEMPER-IN", "COAT-TANK": _select(&"CoatingKitchen")
+		"CREAM-IN": _select(&"CreamMixer")
 		"PACK-IN": _select(&"Packer")
 		"PACK-WIP": _select(&"PackagingWIP")
 		"FG-WH": _select(&"Warehouse")
 		"TRANSIT": _select(Line.ERP.MATERIAL_HANDLER_ID)
-		_: _select(&"Oven")
+		_: _select(&"SFGWarehouse")
 
 
 func _save_instance() -> void:
@@ -728,17 +732,25 @@ func _adopt_line(next: Line) -> void:
 	floor_view.animate(line, 0.0)
 
 
-## `-- --agent-port 8765` lets an AI agent plan and run this visible simulation over the agent protocol.
+## `-- --agent-port 8765 [--scenario res://scenarios/x.json]` lets AI agents plan and run this visible
+## simulation over the agent protocol. Time then runs on its own at AgentAPI.AGENT_SPEED: neither the
+## agents nor the player can pause it, change its speed or enter Build Mode (which pauses it).
 func _start_agent_link() -> void:
 	var args := OS.get_cmdline_user_args()
 	var index := args.find("--agent-port")
 	if index < 0 or not erp_enabled:
 		return
 	var port := int(args[index + 1]) if index + 1 < args.size() and args[index + 1].is_valid_int() else 8765
+	if _build_mode:
+		_set_build_mode(false)
 	var api := AgentAPI.new(line)
 	api.on_line_replaced = _adopt_line
-	api.on_playing = _set_playing
-	api.on_speed = _set_speed
+	var scenario_index := args.find("--scenario")
+	if scenario_index >= 0 and scenario_index + 1 < args.size():
+		var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(args[scenario_index + 1]))
+		var loaded: Dictionary = api.load_scenario_data(data) if data is Dictionary else {"error": "Cannot read scenario " + args[scenario_index + 1]}
+		if not String(loaded.get("error", "")).is_empty():
+			printerr("AGENT_SCENARIO_ERROR " + String(loaded.error))
 	_agent_link = AgentLink.new(api)
 	_agent_link.allow_shutdown = false
 	var error := _agent_link.listen(port)
@@ -749,8 +761,15 @@ func _start_agent_link() -> void:
 	# An agent run must never overwrite a saved simulation instance on close.
 	_instance_id = ""
 	get_tree().auto_accept_quit = true
+	hud.clock_locked = true
+	terminal.clock_locked = true
+	_refresh()
 	print("AGENT_SERVER_READY %d" % port)
-	hud.set_hint("Agent link open on port %d. Agent time commands play the simulation here; saved instances are not touched on close." % port)
+	hud.set_hint("Agent link open on port %d. Time runs at %dx and cannot be paused; saved instances are not touched on close." % [port, AgentAPI.AGENT_SPEED])
+
+
+func _agent_clock_hint() -> String:
+	return "Agents are connected: time runs on its own at %dx and cannot be paused or changed." % AgentAPI.AGENT_SPEED
 
 
 func _notification(what: int) -> void:

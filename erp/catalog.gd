@@ -4,8 +4,6 @@ extends RefCounted
 const Standards = preload("res://erp/production_standards.gd")
 const Scheduling = preload("res://erp/scheduling.gd")
 const Master = preload("res://erp/master_files.gd")
-const OPERATIONS := ["extrude", "bake", "coat", "pack"]
-const MATERIAL_STAGES := ["dough", "raw", "baked", "coated", "finished"]
 ## MRP lot-sizing procedures. Finished goods stay lot-for-lot because each order is linked to one demand.
 const LOT_PROCEDURES := {"EX": "Lot-for-lot", "FX": "Fixed lot", "PB": "Period lot"}
 ## Where external materials live. Only "rack" uses raw-material warehouse pallet positions;
@@ -14,14 +12,12 @@ const STORAGE_TYPES := ["rack", "tank", "pallet_store", "shelf"]
 const PLANNING_DEFAULTS := {"lot_size": "EX", "fixed_lot": 0.0, "period_seconds": 0.0, "min_lot": 0.0,
 	"max_lot": 0.0, "rounding": 0.0, "safety_time": 0.0}
 const PARAMETERS := {
-	"mix": {"rate": [0.0, 36000.0]},
-	"extrude": {"rate": [0.0, 36000.0]},
-	"bake": {"batch_kg": [1.0, 300.0], "cycle_seconds": [3.0, 1800.0]},
-	"coat": {"rate": [0.0, 36000.0], "input_kg": [1.0, 500.0], "setup_seconds": [0.0, 86400.0]},
+	"batter": {"batch_kg": [1.0, 500.0], "input_kg": [1.0, 500.0], "output_kg": [1.0, 500.0]},
+	"bake": {"rate": [1.0, 36000.0], "internal_kg": [1.0, 500.0], "output_kg": [1.0, 500.0]},
 	"cream": {"batch_kg": [1.0, 300.0], "input_kg": [1.0, 500.0], "output_kg": [1.0, 500.0]},
-	"spread": {"rate": [1.0, 36000.0], "input_kg": [1.0, 500.0], "output_kg": [1.0, 500.0]},
-	"cut": {"rate": [1.0, 36000.0], "input_kg": [1.0, 500.0], "output_kg": [1.0, 500.0]},
-	"cool": {"rate": [1.0, 36000.0], "internal_kg": [1.0, 500.0]},
+	"fill": {"rate": [1.0, 36000.0], "internal_kg": [1.0, 500.0], "input_kg": [1.0, 500.0], "output_kg": [1.0, 500.0]},
+	"temper": {"batch_kg": [1.0, 500.0], "input_kg": [1.0, 500.0], "output_kg": [1.0, 500.0]},
+	"coat": {"rate": [1.0, 36000.0], "internal_kg": [1.0, 500.0], "input_kg": [1.0, 500.0], "output_kg": [1.0, 500.0]},
 	"pack": {"rate": [0.0, 36000.0], "setup_seconds": [0.0, 86400.0]},
 	"gum_mix": {"batch_kg": [1.0, 300.0], "input_kg": [1.0, 500.0], "output_kg": [1.0, 500.0]},
 	"gum_form": {"rate": [1.0, 36000.0], "input_kg": [1.0, 500.0], "output_kg": [1.0, 500.0]},
@@ -30,11 +26,14 @@ const PARAMETERS := {
 	"nut_roast": {"batch_kg": [1.0, 300.0], "input_kg": [1.0, 500.0], "output_kg": [1.0, 500.0]}
 }
 ## Stages that blend purchased ingredients only, and stages that turn one kilogram input into another.
-const PREPARATION_STAGES := ["mix", "cream", "gum_mix", "nut_roast"]
-const SINGLE_INPUT_STAGES := ["extrude", "bake", "cut", "cool", "gum_form", "gum_condition"]
+const PREPARATION_STAGES := ["batter", "cream", "temper", "gum_mix", "nut_roast"]
+const SINGLE_INPUT_STAGES := ["bake", "gum_form", "gum_condition"]
 ## Stages run by stock-to-stock cells with their own input and output docks.
-const CELL_STAGES := ["cream", "spread", "cut", "cool", "gum_mix", "gum_form", "gum_condition", "gum_coat",
-	"nut_roast"]
+const CELL_STAGES := ["batter", "bake", "cream", "fill", "temper", "coat", "gum_mix", "gum_form", "gum_condition",
+	"gum_coat", "nut_roast"]
+## Tanks fed by pipe: the batter mixer and the coating kitchen pump their output here, and the
+## baking and coating lines draw from them without carts. Material stored in a tank never enters SFG-WH.
+const PIPE_LOCATIONS := ["BATTER-TANK", "COAT-TANK"]
 
 var materials := {}
 var boms := {}
@@ -149,7 +148,7 @@ func reload_standards() -> String:
 
 
 func _validate() -> String:
-	for location in ["RM-WH", "RM-STAGE", "COAT-IN", "PACK-IN", "TRANSIT", "WIP", "PACK-WIP", "FG-WH", "SFG-WH", "SFG-DECK"]:
+	for location in ["RM-WH", "PACK-IN", "TRANSIT", "WIP", "PACK-WIP", "FG-WH", "SFG-WH"] + PIPE_LOCATIONS:
 		if not locations.get(location) is String:
 			return "storage_locations.json [%s]: description required." % location
 	for code in materials:
@@ -212,7 +211,7 @@ func _validate() -> String:
 			return "work_centers.json [%s]: invalid or duplicate equipment, capabilities or availability." % id
 		if not item.materials is Array or not item.models is Array:
 			return "work_centers.json [%s]: invalid material or processing-model capability." % id
-		if item.operation in ["coat", "cream", "pack", "gum_mix", "gum_coat", "nut_roast"] and not locations.has(item.get("supply_location")):
+		if item.operation in ["batter", "cream", "temper", "pack", "gum_mix", "gum_coat", "nut_roast"] and not locations.has(item.get("supply_location")):
 			return "work_centers.json [%s].supply_location: unknown storage location." % id
 		if item.has("input_port") and (not item.input_port is String or not item.get("output_port") is String \
 				or not Master.number(item.technical.get("input_kg"), 1.0) or not Master.number(item.technical.get("output_kg"), 1.0)):
@@ -234,15 +233,13 @@ func _validate() -> String:
 					or not Master.number(op.get("number"), previous + 1, INF, true) \
 					or not work_centers.has(op.get("work_center")) or work_centers[op.work_center].operation != op.type:
 				return "routings.json [%s].operations[%d]: invalid work center, operation or material stage." % [id, index]
-			if route.operations.size() == 1:
-				if not op.get("input") is Array or op.input.is_empty() or not materials.has(op.get("output")):
-					return "routings.json [%s].operations[%d]: missing material input/output." % [id, index]
-				for code in op.input:
-					if not materials.has(code):
-						return "routings.json [%s].input: unknown material %s." % [id, code]
-			elif route.operations.size() != OPERATIONS.size() or op.type != OPERATIONS[index] \
-					or op.get("input") != MATERIAL_STAGES[index] or op.get("output") != MATERIAL_STAGES[index + 1]:
-				return "routings.json [%s].operations[%d]: invalid legacy sequence." % [id, index]
+			if route.operations.size() != 1:
+				return "routings.json [%s]: a routing holds exactly one stage operation." % id
+			if not op.get("input") is Array or op.input.is_empty() or not materials.has(op.get("output")):
+				return "routings.json [%s].operations[%d]: missing material input/output." % [id, index]
+			for code in op.input:
+				if not materials.has(code):
+					return "routings.json [%s].input: unknown material %s." % [id, code]
 			previous = float(op.number)
 	for id in production_versions:
 		var item: Dictionary = production_versions[id]
@@ -322,13 +319,18 @@ func _validate_scheduling() -> String:
 		var recipe := Scheduling.recipe(self, code, 1.0)
 		if not recipe.error.is_empty():
 			return "scheduling.json [%s]: %s" % [code, recipe.error]
-		var output_location := "FG-WH" if recipe.stage == "pack" else ("SFG-DECK" if recipe.stage == "mix" else "SFG-WH")
-		if materials[code].location != output_location:
-			return "materials.json [%s].location: this stage receives stock at %s." % [code, output_location]
-		if not String(recipe.input).is_empty():
-			var input_location := "SFG-DECK" if recipe.stage == "extrude" else "SFG-WH"
-			if materials[recipe.input].location != input_location:
-				return "boms.json [%s].parts: input must be reachable from %s." % [code, input_location]
+		var location: String = materials[code].location
+		if recipe.stage == "pack" and location != "FG-WH":
+			return "materials.json [%s].location: finished goods are received at FG-WH." % code
+		if recipe.stage != "pack" and location != "SFG-WH" and location not in PIPE_LOCATIONS:
+			return "materials.json [%s].location: this stage receives stock at SFG-WH or a pipe tank." % code
+		if location in PIPE_LOCATIONS:
+			for id in scheduling.stages[recipe.stage].centers:
+				if not String(work_centers[id].get("output_port", "x")).is_empty():
+					return "work_centers.json [%s]: material for a pipe tank needs a centre without an output dock." % id
+		for input in recipe.internals:
+			if materials[input].location != "SFG-WH" and materials[input].location not in PIPE_LOCATIONS:
+				return "boms.json [%s].parts: input must be reachable from SFG-WH or a pipe tank." % code
 	for example in planning_examples.values():
 		if not example.demands is Array or example.demands.is_empty():
 			return "planning_examples.json [%s].demands: expected a list." % example.id
@@ -358,47 +360,11 @@ func _compatibility(route: Dictionary, product: Dictionary) -> String:
 	return ""
 
 
-func route_for(product: String, boxes: int, when: float, requested: String = "", require_available: bool = true) -> Dictionary:
-	if not materials.has(product) or not materials[product].has("box_kg"):
-		return {"error": "Unknown finished product."}
-	var ids: Array = production_versions.keys() if requested.is_empty() else [requested]
-	for id in ids:
-		var version: Dictionary = production_versions.get(id, {})
-		if version.get("product", "") != product or not _in_effect(version, when) \
-				or boxes < version.min_quantity or boxes > version.max_quantity or boms[product].version != version.bom_version:
-			continue
-		var route: Dictionary = routings[version.routing].duplicate(true)
-		if route.operations.size() != OPERATIONS.size() or not _in_effect(route, when) or not _compatibility(route, materials[product]).is_empty():
-			continue
-		var eligible := true
-		for operation in route.operations:
-			var center: Dictionary = work_centers[operation.work_center]
-			var ready: bool = center.available and float(center.technical.get("rate", 1.0)) > 0.0
-			eligible = eligible and (not require_available or ready)
-			operation.merge({"equipment": center.equipment, "description": center.description,
-				"technical": center.technical.duplicate(true), "available": ready,
-				"supply_location": center.get("supply_location", "")})
-		if eligible:
-			route.production_version = id
-			route.bom_version = version.bom_version
-			route.error = ""
-			return route
-	return {"error": "No eligible production version for this SKU, lot size, date and work center availability."}
-
-
 func center_at(equipment: StringName) -> Dictionary:
 	for center in work_centers.values():
 		if StringName(center.equipment) == equipment:
 			return center
 	return {}
-
-
-func estimate(recipe: Dictionary, route: Dictionary) -> float:
-	var ops: Array = route.operations
-	return (3600.0 * recipe.dough_target / maxf(1.0, ops[0].technical.rate)
-		+ ceilf(recipe.dough_target / ops[1].technical.batch_kg) * ops[1].technical.cycle_seconds
-		+ 3600.0 * recipe.target / maxf(1.0, ops[2].technical.rate)
-		+ 3600.0 * recipe.target / maxf(1.0, ops[3].technical.rate))
 
 
 func _update_bom_versions(code: String) -> void:
@@ -464,62 +430,6 @@ func _explode(code: String, amount: float, result: Dictionary, path: Dictionary)
 			return error
 	path.erase(code)
 	return ""
-
-
-func recipe(code: String, boxes: int) -> Dictionary:
-	if not materials.has(code) or materials[code].type != "FERT" or not materials[code].active or boxes < 1:
-		return {"error": "Choose an active finished product and positive box quantity."}
-	var spec: Dictionary = materials[code].duplicate(true)
-	var target: float = boxes * spec.box_kg
-	var exploded := explode(code, target)
-	if not exploded.error.is_empty():
-		return {"error": exploded.error}
-	var finished := _rates(code)
-	var coated := _by_type(finished, "HALB")
-	var packaging := packing_components(spec, finished)
-	if coated.size() != 1 or packaging.is_empty() or finished.size() != packaging.size() + 2:
-		return {"error": "This BOM needs one wafer input and valid carton, label and pallet quantities."}
-	var finished_input: String = coated.keys()[0]
-	var coated_code := finished_input
-	if Scheduling.stage_for(self, coated_code) == "cool":
-		var cooled := _rates(coated_code)
-		coated_code = cooled.keys()[0]
-	var coating_mix := _rates(coated_code)
-	var baked := _by_type(coating_mix, "HALB")
-	var chocolate := _by_type(coating_mix, "ROH")
-	if baked.size() != 1 or chocolate.size() != 1 or coating_mix.size() != 2 or not is_equal_approx(float(coated[finished_input]), 1.0):
-		return {"error": "Coating requires one baked wafer and one coating component."}
-	var baked_code: String = baked.keys()[0]
-	var raw := _rates(baked_code)
-	if raw.size() != 1:
-		return {"error": "The oven requires one extruded wafer material."}
-	var raw_code: String = raw.keys()[0]
-	var dough := _rates(raw_code)
-	if dough.size() != 1 or not is_equal_approx(float(raw[raw_code]), 1.0):
-		return {"error": "The oven requires a 1-to-1 wafer recipe."}
-	var dough_code: String = dough.keys()[0]
-	var mix := _rates(dough_code)
-	var baked_rate: float = baked[baked_code]
-	var coating_code: String = chocolate.keys()[0]
-	var coat_rate: float = chocolate[coating_code]
-	if not is_equal_approx(baked_rate + coat_rate, 1.0) or not is_equal_approx(float(dough[dough_code]), 1.0):
-		return {"error": "Extrusion, baking and coating must conserve food mass on this routing."}
-	var total := 0.0
-	for child in mix:
-		if materials[child].procurement != "External" or materials[child].unit != "kg":
-			return {"error": "Dough components must be external kilogram materials."}
-		total += float(mix[child])
-	if not is_equal_approx(total, 1.0):
-		return {"error": "The dough blend must total one kg of ingredients per kg."}
-	var needs: Dictionary = exploded.requirements
-	for child in needs:
-		if materials[child].unit == "ea":
-			needs[child] = ceilf(float(needs[child]) - 1e-7)
-	return {"error": "", "spec": spec, "target": target, "dough_target": target * baked_rate,
-		"mix": mix, "dough": dough_code, "raw": raw_code, "baked": baked_code, "coated": coated_code,
-		"coating": coating_code, "coat_rate": coat_rate, "baked_rate": baked_rate,
-		"packaging": packaging.keys(), "packaging_per_box": packaging, "needs": needs, "bom_version": boms[code].version,
-		"bom_snapshot": _freeze_bom(code)}
 
 
 func packing_components(spec: Dictionary, rates: Dictionary) -> Dictionary:

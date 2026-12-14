@@ -45,42 +45,41 @@ func _order(book, code: String, qty: float) -> Dictionary:
 
 func _release_rule() -> void:
 	var book = _line().erp
-	var raw := _order(book, "RAW-01", 800.0)
+	var batter := _order(book, "BATTER-01", 800.0)
 	var baked := _order(book, "BAKED-01", 400.0)
-	_check(is_equal_approx(baked.recipe.needs["RAW-01"], 800.0), "Baking 400 kg takes 800 kg of formed wafers")
-	_check(is_equal_approx(book.start_quantity(baked, "RAW-01"), 100.0), "Baking can start on 100 kg of wafers")
-	_check(is_equal_approx(book.start_quantity(raw, "DOUGH-01"), 800.0), "Extrusion still needs all of its batter (shared crew)")
-	_check(book.shortages(baked).has("RAW-01") and "100" in book.release(baked.id), "No release without a first lot in stock: " + baked.warning)
-	_stock(book, "RAW-01", 100.0, "SFG-WH")
-	_check(book.shortages(baked).has("RAW-01") and is_equal_approx(book.shortages(baked)["RAW-01"], 700.0),
+	_check(is_equal_approx(baked.recipe.needs["BATTER-01"], 800.0), "Baking 400 kg of sheets takes 800 kg of batter")
+	_check(is_equal_approx(book.start_quantity(baked, "BATTER-01"), 60.0), "Baking can start on 60 kg of batter")
+	_check(is_equal_approx(book.start_quantity(batter, "RM-FLOUR"), batter.recipe.needs["RM-FLOUR"]),
+		"Batter mixing still needs all of its purchased ingredients")
+	_check(book.shortages(baked).has("BATTER-01") and "60" in book.release(baked.id), "No release without a first lot in the tank: " + baked.warning)
+	_stock(book, "BATTER-01", 60.0, "BATTER-TANK")
+	_check(book.shortages(baked).has("BATTER-01") and is_equal_approx(book.shortages(baked)["BATTER-01"], 740.0),
 		"A first lot alone is not enough: the rest needs released supply (%s)" % book.shortages(baked))
 	_check(not book.release(baked.id).is_empty() and "released orders" in baked.warning, "The message names released orders as the missing cover")
-	_stock(book, "DOUGH-01", 800.0, "SFG-DECK")
-	_check(book.release(raw.id).is_empty(), "Release the upstream order on its full batter")
-	_check(is_equal_approx(book.pending_output("RAW-01"), 800.0), "Its 800 kg of output is on its way")
-	_check(book.shortages(baked).is_empty(), "With a first lot in stock and the rest on its way, baking can release")
+	_check(book.release(batter.id).is_empty(), "Release the upstream batter order on its ingredients")
+	_check(is_equal_approx(book.pending_output("BATTER-01"), 800.0), "Its 800 kg of output is on its way")
+	_check(book.shortages(baked).is_empty(), "With a first lot in the tank and the rest on its way, baking can release")
 	_check(book.release(baked.id).is_empty() and baked.status == "Released", "Baking releases early")
-	_check(is_equal_approx(book.reservations["RAW-01"], 800.0) and is_equal_approx(book.stock("RAW-01", "SFG-WH"), 100.0),
-		"It claims all 800 kg although only 100 kg are in stock")
-	_check(baked.incoming.has("RAW-01") and is_equal_approx(baked.incoming["RAW-01"], 700.0), "It records the 700 kg still to come")
+	_check(is_equal_approx(book.reservations["BATTER-01"], 800.0) and is_equal_approx(book.stock("BATTER-01", "BATTER-TANK"), 60.0),
+		"It claims all 800 kg although only 60 kg are in the tank")
+	_check(baked.incoming.has("BATTER-01") and is_equal_approx(baked.incoming["BATTER-01"], 740.0), "It records the 740 kg still to come")
 
 
 func _claims_and_cancellation() -> void:
 	var book = _line().erp
-	var raw := _order(book, "RAW-01", 800.0)
+	var batter := _order(book, "BATTER-01", 800.0)
 	var baked := _order(book, "BAKED-01", 400.0)
 	var second := _order(book, "BAKED-01", 400.0)
-	_stock(book, "RAW-01", 100.0, "SFG-WH")
-	_stock(book, "DOUGH-01", 800.0, "SFG-DECK")
-	_check(book.release(raw.id).is_empty() and book.release(baked.id).is_empty(), "Upstream and the first consumer release")
-	var outlook: float = book.outlook(second, "RAW-01")
-	_check(is_equal_approx(outlook, 100.0 - 800.0 + 800.0), "Claims are counted against stock plus output (%s)" % outlook)
-	_check(book.shortages(second).has("RAW-01") and not book.release(second.id).is_empty(),
+	_stock(book, "BATTER-01", 60.0, "BATTER-TANK")
+	_check(book.release(batter.id).is_empty() and book.release(baked.id).is_empty(), "Upstream and the first consumer release")
+	var outlook: float = book.outlook(second, "BATTER-01")
+	_check(is_equal_approx(outlook, 60.0 - 800.0 + 800.0), "Claims are counted against stock plus output (%s)" % outlook)
+	_check(book.shortages(second).has("BATTER-01") and not book.release(second.id).is_empty(),
 		"A second consumer cannot claim the same output twice")
-	var refused: String = book.transition(raw.id, "Cancelled")
-	_check("already count" in refused and baked.id in refused and raw.status == "Released", "The upstream order cannot be cancelled while others count on it: " + refused)
-	_check(book.transition(baked.id, "Cancelled").is_empty() and is_zero_approx(book.reservations["RAW-01"]), "Cancelling the consumer frees its claim")
-	_check(book.transition(raw.id, "Cancelled").is_empty(), "The upstream order can then be cancelled")
+	var refused: String = book.transition(batter.id, "Cancelled")
+	_check("already count" in refused and baked.id in refused and batter.status == "Released", "The upstream order cannot be cancelled while others count on it: " + refused)
+	_check(book.transition(baked.id, "Cancelled").is_empty() and is_zero_approx(book.reservations["BATTER-01"]), "Cancelling the consumer frees its claim")
+	_check(book.transition(batter.id, "Cancelled").is_empty(), "The upstream order can then be cancelled")
 
 
 func _plan(enabled: bool, code: String = "FG-1001", boxes: int = 200, due: float = 90000.0) -> Dictionary:
@@ -102,25 +101,25 @@ func _planning() -> void:
 	var sequential := _plan(false)
 	var o: Dictionary = overlapped.orders
 	var s: Dictionary = sequential.orders
-	_check(o["RAW-01"].start >= o["DOUGH-01"].finish - 1.0, "Extrusion still waits for the batter in the overlapped plan")
-	for pair in [["BAKED-01", "RAW-01"], ["COATED-1001", "BAKED-01"], ["COOLED-1001", "COATED-1001"], ["FG-1001", "COOLED-1001"]]:
+	_check(o["BATTER-01"].start <= o["BAKED-01"].start, "Batter mixing starts before baking in the overlapped plan")
+	for pair in [["BAKED-01", "BATTER-01"], ["CUT-CLS", "BAKED-01"], ["COATED-1001", "CUT-CLS"], ["FG-1001", "COATED-1001"]]:
 		_check(o[pair[0]].start < o[pair[1]].finish - 60.0 and o[pair[0]].start > o[pair[1]].start,
 			"%s is planned to start inside %s" % pair)
 		_check(s[pair[0]].start >= s[pair[1]].finish - 1.0, "Without overlap %s waits for %s" % pair)
 		_check(o[pair[0]].finish >= o[pair[1]].finish - 1.0, "%s does not finish before the stage feeding it" % pair[0])
-	var span_overlap: float = o["FG-1001"].finish - o["DOUGH-01"].start
-	var span_sequential: float = s["FG-1001"].finish - s["DOUGH-01"].start
+	var span_overlap: float = o["FG-1001"].finish - o["BATTER-01"].start
+	var span_sequential: float = s["FG-1001"].finish - s["BATTER-01"].start
 	_check(span_overlap < span_sequential * 0.7, "The overlapped plan takes %.1f h instead of %.1f h" % [span_overlap / 3600.0, span_sequential / 3600.0])
 	var late: Array = overlapped.plan.exceptions.filter(func(row: Dictionary) -> bool: return row.kind == "supply_late")
 	var late_sequential: Array = sequential.plan.exceptions.filter(func(row: Dictionary) -> bool: return row.kind == "supply_late")
 	_check(late.is_empty() and late_sequential.is_empty(), "Neither plan raises a late-supply exception (%s, %s)" % [late.map(func(r): return r.message), late_sequential.size()])
-	# Moving the baking order so its first lot comes after the coater starts is flagged.
+	# Moving the filling order so its first lot comes after the coater starts is flagged.
 	var book = overlapped.book
-	var baked: Dictionary = o["BAKED-01"]
+	var filled: Dictionary = o["CUT-CLS"]
 	var coated: Dictionary = o["COATED-1001"]
-	_check(book.reschedule(baked.id, coated.start + 3600.0).is_empty(), "Move baking an hour after coating starts")
+	_check(book.reschedule(filled.id, coated.start + 3600.0).is_empty(), "Move filling an hour after coating starts")
 	overlapped.plan.run(book, overlapped.line.erp_fg())
-	_check(overlapped.plan.exceptions.any(func(row: Dictionary) -> bool: return row.kind == "supply_late" and row.element == baked.id),
+	_check(overlapped.plan.exceptions.any(func(row: Dictionary) -> bool: return row.kind == "supply_late" and row.element == filled.id),
 		"A first lot that comes after its consumer starts is flagged")
 	_check(not Line.ERP.Scheduling.dependency_warning(book, coated).is_empty(), "The order details warn about it too")
 
@@ -128,17 +127,16 @@ func _planning() -> void:
 func _switch_and_old_saves() -> void:
 	var book = _line().erp
 	var baked := _order(book, "BAKED-01", 400.0)
-	_stock(book, "RAW-01", 100.0, "SFG-WH")
-	var raw := _order(book, "RAW-01", 800.0)
-	_stock(book, "DOUGH-01", 800.0, "SFG-DECK")
-	book.release(raw.id)
+	_stock(book, "BATTER-01", 60.0, "BATTER-TANK")
+	var batter := _order(book, "BATTER-01", 800.0)
+	book.release(batter.id)
 	_check(book.shortages(baked).is_empty(), "Overlap on: baking can release")
 	book.catalog.scheduling.overlap.enabled = false
-	_check(book.shortages(baked).has("RAW-01") and is_equal_approx(book.shortages(baked)["RAW-01"], 700.0)
-		and is_equal_approx(book.start_quantity(baked, "RAW-01"), 800.0), "Overlap off: baking needs its whole input in stock")
+	_check(book.shortages(baked).has("BATTER-01") and is_equal_approx(book.shortages(baked)["BATTER-01"], 740.0)
+		and is_equal_approx(book.start_quantity(baked, "BATTER-01"), 800.0), "Overlap off: baking needs its whole input in stock")
 	# A catalog from a save made before overlap existed has neither the switch nor start quantities.
 	book.catalog.scheduling.erase("overlap")
-	_check(not Line.ERP.Scheduling.overlap_enabled(book.catalog) and book.shortages(baked).has("RAW-01"), "Older catalogs keep the original release rule")
+	_check(not Line.ERP.Scheduling.overlap_enabled(book.catalog) and book.shortages(baked).has("BATTER-01"), "Catalogs without overlap data keep the original release rule")
 	var snapshot := Save.snapshot(_line())
 	snapshot.catalog.scheduling.erase("overlap")
 	for stage in snapshot.catalog.scheduling.stages.values():

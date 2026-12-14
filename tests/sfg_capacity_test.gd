@@ -44,7 +44,7 @@ func _master_data() -> void:
 func _blocking() -> void:
 	var api := API.new()
 	var book = api.line.erp
-	book.catalog.storage_capacity["SFG-WH"].capacity_kg = 120.0
+	book.catalog.storage_capacity["SFG-WH"].capacity_kg = 50.0
 	_call(api, "create_demand", {"code": "FG-1002", "boxes": 24, "due": 600})
 	_call(api, "run_mrp")
 	_check(_call(api, "convert_all").failed.is_empty(), "Plan converts")
@@ -59,9 +59,9 @@ func _blocking() -> void:
 		if waited and step > 30:
 			break
 	# New material stops at the limit; stages that transform SFG stock may return about one cart over it.
-	_check(peak <= 120.0 + 50.0, "SFG stock stays within one cart of the capacity (peak %.1f kg)" % peak)
+	_check(peak <= 50.0 + 50.0, "SFG stock stays within one cart of the capacity (peak %.1f kg)" % peak)
 	_check(waited, "An order reports it is waiting for SFG space")
-	_check(_call(api, "status").sfg_warehouse.capacity_kg == 120.0, "Agent status reports the capacity")
+	_check(_call(api, "status").sfg_warehouse.capacity_kg == 50.0, "Agent status reports the capacity")
 	book.catalog.storage_capacity["SFG-WH"].capacity_kg = 2000.0
 	var met := false
 	for step in 300:
@@ -73,16 +73,17 @@ func _blocking() -> void:
 	_check(api.line.sfg_waiting.is_empty(), "No cart waits for space once the store has room")
 
 
-## A store already over capacity (an old save, or a lowered limit) must not freeze stages that draw
-## from it: the oven bakes raw sheets out of SFG and returns them as baked, so it is never held back.
+## A store already over capacity (a lowered limit) must not freeze stages that draw from it: the
+## filling line takes sheets and cream out of SFG and returns cut fingers, so it is never held back.
 func _over_capacity() -> void:
 	var api := API.new()
 	var book = api.line.erp
 	book.catalog.storage_capacity["SFG-WH"].capacity_kg = 100.0
-	book._post("RAW-01", 400.0, "", "SFG-WH", "Opening", "", "Over-capacity test stock")
-	var created := _call(api, "create_order", {"code": "BAKED-01", "quantity": 150})
-	_check(created.error.is_empty(), "Bake order created: " + str(created.error))
-	_check(_call(api, "release", {"id": created.order.id}).ok, "Bake order releases")
+	book._post("BAKED-01", 400.0, "", "SFG-WH", "Opening", "", "Over-capacity test stock")
+	book._post("CREAM-VAN", 200.0, "", "SFG-WH", "Opening", "", "Over-capacity test stock")
+	var created := _call(api, "create_order", {"code": "CUT-VAN", "quantity": 150})
+	_check(created.error.is_empty(), "Filling order created: " + str(created.error))
+	_check(_call(api, "release", {"id": created.order.id}).ok, "Filling order releases")
 	var order: Dictionary = book.orders[created.order.id]
 	var held := false
 	for step in 120:
@@ -90,9 +91,9 @@ func _over_capacity() -> void:
 		held = held or order.get("delay", "") == Line.SFG_FULL
 		if order.status == "Completed":
 			break
-	_check(not held, "The oven is never held back by a full store")
-	_check(order.status == "Completed", "Baking finishes although the store started over capacity")
-	_check(book.stock("BAKED-01", "SFG-WH") >= 149.0, "Baked sheets went back into SFG")
+	_check(not held, "The filling line is never held back by a full store")
+	_check(order.status == "Completed", "Filling finishes although the store started over capacity")
+	_check(book.stock("CUT-VAN", "SFG-WH") >= 149.0, "Cut fingers went back into SFG")
 
 
 func _layout_upgrade() -> void:

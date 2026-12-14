@@ -45,7 +45,7 @@ func run(target, ledger, finished: Dictionary) -> void:
 	var claimed := {}
 	for code in book.catalog.materials:
 		if book.catalog.materials[code].procurement == "In-house" and book.catalog.materials[code].type != "FERT":
-			claimed[code] = maxf(0.0, float(book.reservations.get(code, 0.0)) - book.stock(code, "SFG-WH") - book.stock(code, "SFG-DECK"))
+			claimed[code] = maxf(0.0, float(book.reservations.get(code, 0.0)) - book.stock(code, book.catalog.materials[code].location))
 	var by_finish: Array = book.orders.values()
 	by_finish.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a.get("finish", 0.0)) < float(b.get("finish", 0.0)))
 	for order in by_finish:

@@ -93,9 +93,6 @@ static func recipe(catalog, code: String, quantity: float) -> Dictionary:
 				internal = child
 		elif stage in catalog.PREPARATION_STAGES:
 			result.mix[child] = rates[child]
-		elif stage == "coat":
-			result.coating = child
-			result.coat_rate = rates[child]
 	if not is_equal_approx(mass_rate, 1.0):
 		return {"error": "The stage BOM must conserve food mass."}
 	result.input = internal
@@ -105,14 +102,8 @@ static func recipe(catalog, code: String, quantity: float) -> Dictionary:
 		return {"error": "This operation needs one kilogram input."}
 	if stage == "gum_coat" and (result.internals.size() != 1 or rates.size() < 2 or result.mass_inputs.size() != rates.size()):
 		return {"error": "Pan coating needs one gum centre material and kilogram coating supplies."}
-	if stage == "spread" and (result.internals.size() != 2 or rates.size() != 2):
-		return {"error": "Sandwiching requires a wafer material and a cream material."}
-	if stage == "coat":
-		if rates.size() != 2 or internal.is_empty() or not result.has("coating"):
-			return {"error": "Coating needs baked wafers and one coating material."}
-		result.baked = internal
-		result.baked_rate = rates[internal]
-		result.coated = code
+	if stage in ["fill", "coat"] and (result.internals.size() != 2 or rates.size() != 2):
+		return {"error": "Filling and coating need two semi-finished kilogram inputs."}
 	if stage == "pack":
 		var packaging: Dictionary = catalog.packing_components(spec, rates)
 		if result.internals.size() != 1 or packaging.is_empty() or rates.size() != packaging.size() + 2 \
@@ -181,10 +172,6 @@ static func assignment(book, code: String, quantity: float, start: float, versio
 				data.needs[component] /= yield_factor
 			for component in data.mix:
 				data.mix[component] = data.mass_inputs[component]
-			if data.stage == "extrude":
-				data.dough_target /= yield_factor
-			data.baked_rate = data.mass_inputs.get(data.get("baked", ""), 0.0)
-			data.coat_rate = data.mass_inputs.get(data.get("coating", ""), 0.0)
 		return {"error": "", "recipe": data, "route": route, "duration": seconds, "center": op.work_center}
 	return {"error": problem}
 

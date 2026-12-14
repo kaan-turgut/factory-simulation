@@ -34,25 +34,25 @@ func _run() -> void:
 	var not_looping: Array[String] = []
 	for loop: String in audio._streams:
 		var stream: AudioStreamOggVorbis = audio._streams[loop]
-		if stream.loop != (loop != "oven_door"):
+		if not stream.loop:
 			not_looping.append(loop)
-	_check(not_looping.is_empty(), "Machine loops loop and the door clunk does not %s" % [not_looping])
+	_check(not_looping.is_empty(), "Machine loops loop %s" % [not_looping])
 	_check(AudioServer.get_bus_index(MachineAudio.BUS) >= 0, "Machine sounds have their own reverb bus")
 
-	var extruder: MachineAudio.Source = audio._by_id[&"Extruder"]
+	var extruder: MachineAudio.Source = audio._by_id[&"Packer"]
 	var camera := factory.camera
 	var ticks := line.elapsed_ticks
-	var output := line.extruder.total_output
+	var output := line.packer.total_output
 	line.playing = true
-	line.extruder.state = Line.Machine.State.RUNNING
+	line.packer.state = Line.Machine.State.RUNNING
 	_listen(audio, line, camera, extruder.position, 1.5)
 	_check(extruder.running and extruder.player != null and extruder.gain > 0.99,
 		"A running machine near the listener gets a player and fades in")
 	_check(extruder.player.stream == extruder.stream and is_equal_approx(extruder.player.pitch_scale, extruder.pitch),
 		"The player takes the machine's loop and pitch")
 
-	var oven: MachineAudio.Source = audio._by_id[&"Oven"]
-	_check(not oven.running and oven.player == null, "An idle oven stays silent")
+	var oven: MachineAudio.Source = audio._by_id[&"BakingLine01"]
+	_check(not oven.running and oven.player == null, "An idle baking line stays silent")
 
 	var far := extruder.position + Vector3(400, 0, 0)
 	_listen(audio, line, camera, far, 2.0)
@@ -64,7 +64,7 @@ func _run() -> void:
 	_check(not extruder.running and extruder.gain == 0.0, "Pausing the simulation fades the machines out")
 	_check(audio._hall_target == 0.0, "The hall ambience fades while paused")
 
-	_check(line.elapsed_ticks == ticks and line.extruder.total_output == output,
+	_check(line.elapsed_ticks == ticks and line.packer.total_output == output,
 		"Sound updates never advance or change the simulation")
 	print("Machine audio test, %d failures." % _failures)
 	root.remove_child(factory)

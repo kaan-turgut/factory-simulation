@@ -3,6 +3,7 @@ extends SceneTree
 
 const Factory = preload("res://scenes/factory.gd")
 const SCENE = preload("res://scenes/factory.tscn")
+const Line = preload("res://simulation/production_line.gd")
 
 var _factory: Factory
 var _failures := 0
@@ -14,13 +15,13 @@ func _initialize() -> void:
 
 func _run() -> void:
 	_factory = SCENE.instantiate()
-	_factory.erp_enabled = false
 	root.add_child(_factory)
 	_factory.set_process(false)
 	await process_frame
 	await process_frame
 
 	var line := _factory.line
+	line.erp.supply_risk.enabled = false
 	var camera := _factory.camera
 	var original_home := camera.position
 	var inspector := _factory.hud.inspector
@@ -34,25 +35,27 @@ func _run() -> void:
 		and camera.is_position_in_frustum(grid.origin), "Home camera frames the resized factory")
 	_hover_world(grid.cell_center(Vector2i(22, 5)))
 	_check(_label_with_text("X 22   Z 05   Y 0.0 m") != null, "Ground hover shows grid coordinates")
-	_hover_world(grid.cell_center(Vector2i(44, 63), 3.5))
-	_check(_label_with_text("X 44   Z 63   Y 3.5 m") != null, "Mezzanine hover shows elevation")
-	_click_label("03  OVEN 01")
+	for title in ["01  BATTER", "02  BAKING", "03  FILLING", "04  COATING", "05  PACKAGING"]:
+		_check(_label_with_text(title) != null, "Dashboard shows the %s card" % title.substr(4))
+	_click_label("01  BATTER")
 	await process_frame
+	_check(_label_with_text("Batter Mixer 01") != null and "Batter holding tank" in inspector._readout.text,
+		"The batter card inspects the mixer and its holding tank")
 	_click_button("Place")
 	_check(_factory._placing, "Station inspector opens placement mode")
 	_key(KEY_R)
 	_check(_factory._turns == 1, "R rotates the snapped preview")
-	var old_cell := line.layout.objects[&"Oven"].cell
-	await _pick_world(grid.cell_center(line.layout.objects[&"Coater"].cell))
-	_check(_factory._placing and line.layout.objects[&"Oven"].cell == old_cell,
+	var old_cell := line.layout.objects[&"BatterMixer"].cell
+	await _pick_world(grid.cell_center(line.layout.objects[&"BakingLine02"].cell + Vector2i(4, 1)))
+	_check(_factory._placing and line.layout.objects[&"BatterMixer"].cell == old_cell,
 		"Clicking an invalid placement keeps the original station")
-	var new_cell := Vector2i(110, 60)
+	var new_cell := Vector2i(116, 58)
 	await _pick_world(grid.cell_center(new_cell))
-	var oven := line.layout.objects[&"Oven"]
-	var oven_view := _factory.floor_view.view_of(&"Oven")
-	_check(not _factory._placing and oven.cell == new_cell and oven.turns == 1,
+	var mixer := line.layout.objects[&"BatterMixer"]
+	var mixer_view := _factory.floor_view.view_of(&"BatterMixer")
+	_check(not _factory._placing and mixer.cell == new_cell and mixer.turns == 1,
 		"Valid click commits the rotated, snapped placement")
-	_check(oven_view.position.is_equal_approx(oven.center(grid)) and is_equal_approx(oven_view.rotation.y, PI / 2.0),
+	_check(mixer_view.position.is_equal_approx(mixer.center(grid)) and is_equal_approx(mixer_view.rotation.y, PI / 2.0),
 		"Placement updates both world model and the simulation layout")
 	_key(KEY_G)
 	_check(not _factory.grid_view.is_grid_visible(), "G hides the grid overlay")
@@ -61,49 +64,60 @@ func _run() -> void:
 
 	await _pick_world(line.floor_crew[0].position + Vector3(0, 1.1, 0))
 	_check(inspector.visible and _label_with_text("Floor worker 1") != null, "3D picks a floor worker")
-	await _pick_world(line.platform_crew[0].position + Vector3(0, 1.1, 0))
-	_check(_label_with_text("Platform worker 1") != null, "3D picks an elevated worker")
 	await _pick_world(line.forklift.position + Vector3(0, 1.1, 0))
 	_check(_label_with_text("Forklift") != null, "3D picks the forklift")
-	await _pick_world(line.layout.center(&"Oven") + Vector3(0, 1.75, 0))
-	_check(_label_with_text("Oven 01") != null, "3D picks the oven")
-	await _edit_setting(&"cook_minutes", "0.8")
-	_check(is_equal_approx(line.settings[&"cook_minutes"], 0.8), "Oven duration accepts numeric input")
+	await _pick_world(line.layout.center(&"BakingLine01") + Vector3(-6.0, 1.75, 0))
+	_check(_label_with_text("Wafer Baking Line 01") != null, "3D picks a baking line")
 
-	_click_label("02  EXTRUDER")
+	_click_label("05  PACKAGING")
 	await process_frame
-	var rate_field := inspector.find_child("extruder_rate", true, false) as SpinBox
-	var row := rate_field.get_parent()
-	var slider := row.get_child(0) as HSlider
-	var slider_rect := slider.get_global_rect()
-	_click(slider_rect.position + Vector2(slider_rect.size.x * 0.65, slider_rect.size.y / 2.0))
-	_check(line.extruder.configured_rate > 9000.0, "Slider adjusts the selected machine")
-	await _edit_setting(&"extruder_rate", "13500")
-	_check(line.extruder.configured_rate == 13500.0, "Numeric machine rate edit")
+	var factor_field := inspector.find_child("operating_rate_factor", true, false) as SpinBox
+	_check(factor_field != null, "The packer shows its operating rate factor")
+	if factor_field != null:
+		var slider := factor_field.get_parent().get_child(0) as HSlider
+		var slider_rect := slider.get_global_rect()
+		_click(slider_rect.position + Vector2(slider_rect.size.x * 0.9, slider_rect.size.y / 2.0))
+		_check(line.operating_factors[&"Packer"] > 1.0, "Slider adjusts the selected machine")
+		await _edit_setting(&"operating_rate_factor", "100")
+		_check(is_equal_approx(line.operating_factors[&"Packer"], 1.0), "Numeric rate factor edit")
 	_key(KEY_ESCAPE)
 	await create_timer(0.45).timeout
 
-	_click_button("20×")
+	# A short order chain from batter to two pallets of uncoated vanilla wafers on Packaging 01.
+	line.erp.auto_release = true
+	for row in [["BATTER-01", 130.0], ["BAKED-01", 64.0], ["CREAM-VAN", 27.0], ["CUT-VAN", 80.0], ["FG-2004", 16.0]]:
+		var created: Dictionary = line.erp.create_order(row[0], row[1], 0.0, 5, "FG-2004/WC-PKG-01" if row[0] == "FG-2004" else "")
+		_check(created.error.is_empty(), "Order for %s is created: %s" % [row[0], created.error])
+	_click_button("60×")
 	_click_button("▶  Play")
-	_check(line.playing and line.multiplier == 20, "Play and speed controls")
-	for index in 100:
-		_factory._process(0.05)
-		if line.carts[0].site == line.Cart.Site.TRANSIT \
-				and line.carts[0].position.distance_to(line.layout.port(&"Extruder", &"raw_dock")) > 3.0:
-			break
-	var cart := line.carts[0]
-	_check(cart.site == line.Cart.Site.TRANSIT, "Live scene dispatches the full raw cart")
-	var cart_view := _factory.floor_view.get_node("Raw1") as Node3D
-	await _pick_world(cart_view.to_global(Vector3(0, 0.85, 0.67)))
-	_check(_label_with_text("Raw cart 1") != null, "3D picks a cart during its transport task")
-	_check(_label_with_text("●  In transport") != null, "Cart inspector reports live transport state")
-
-	# Longer hauls between the rooms of the zoned plan: allow up to 200 simulated steps.
+	_check(line.playing and line.multiplier == 60, "Play and speed controls")
+	var moving: Line.Cart = null
 	for index in 200:
-		_factory._process(1.0)
-		if line.warehouse_count() == 4:
+		_factory._process(0.25)
+		for cart in line.carts:
+			if cart.site == Line.Cart.Site.TRANSIT and not cart.material.is_empty():
+				moving = cart
+		if moving != null:
 			break
-	_check(line.warehouse_count() == 4, "Live scene stores four pallets")
+	_check(moving != null, "Live scene dispatches a loaded cart")
+	if moving != null:
+		_click_button("Pause")
+		_factory._process(0.05)
+		var cart_view := _factory.floor_view.get_node(String(moving.id)) as Node3D
+		# The pushing worker stands at one end; click along the cart until the cart itself is hit.
+		for offset: Vector3 in [Vector3(0, 0.85, 0.67), Vector3(0, 1.4, 1.2), Vector3(0, 0.3, 1.2), Vector3(0.45, 1.4, 1.0),
+				Vector3(-0.45, 1.4, 1.0), Vector3(0, 1.4, 0.9)]:
+			await _pick_world(cart_view.to_global(offset))
+			if _factory._selected == moving.id:
+				break
+		_check(_label_with_text(moving.title()) != null, "3D picks a cart during its transport task")
+		_check(_label_with_text("●  In transport") != null, "Cart inspector reports live transport state")
+		_click_button("▶  Play")
+	for index in 400:
+		_factory._process(1.0)
+		if line.warehouse_count() == 2:
+			break
+	_check(line.warehouse_count() == 2, "Live scene stores two pallets")
 	_click_button("Pause")
 	var tick := line.elapsed_ticks
 	_factory._process(1.0)
@@ -113,38 +127,26 @@ func _run() -> void:
 	_check(daylight != null and is_equal_approx(daylight.hour_at(0.0), 6.0)
 		and is_equal_approx(daylight.hour_at(18.0 * 3600.0), 0.0), "Simulation time 0 is 06:00")
 	var sun_pose: Vector3 = hall.sun.rotation
-	var morning_lamps: float = hall.lamp_light.light_energy
+	var lamps: float = hall.lamp_light.light_energy
 	_factory._process(1.0)
-	_check(hall.sun.rotation == sun_pose and hall.sun.light_energy > 0.3 and hall.sun.shadow_enabled,
-		"Daylight holds while paused in the morning")
-	daylight.update(line.elapsed_seconds() + 18.0 * 3600.0)
-	_check(hall.lamp_light.visible and hall.lamp_light.light_energy > morning_lamps + 0.3
-		and hall.sun.light_energy < 0.2 and not hall.sun.shadow_enabled
+	_check(hall.sun.rotation == sun_pose, "Daylight holds while paused")
+	daylight.update(18.0 * 3600.0)
+	_check(hall.lamp_light.visible and hall.sun.light_energy < 0.2 and not hall.sun.shadow_enabled
 		and hall.atmosphere.ambient_light_energy < 0.2, "Midnight dims the sun and lights the hall lamps")
 	daylight.update(line.elapsed_seconds())
-	_check(hall.sun.rotation.distance_to(sun_pose) < 0.01 and absf(hall.lamp_light.light_energy - morning_lamps) < 0.01,
+	_check(hall.sun.rotation.distance_to(sun_pose) < 0.01 and absf(hall.lamp_light.light_energy - lamps) < 0.01,
 		"Daylight follows the clock back")
 	_click_label("07  WAREHOUSE")
 	await process_frame
 	_check(inspector.find_child("warehouse_capacity", true, false) == null,
 		"Warehouse has no capacity input")
-	_check(_label_with_text("4 / 96") != null and "4 / 96 pallets" in inspector._readout.text,
+	_check(_label_with_text("2 / 96") != null and "2 / 96 pallets" in inspector._readout.text,
 		"Dashboard and inspector show fixed capacity")
 	_click_button("Dispatch one")
-	_check(line.warehouse_count() == 3 and line.dispatched_pallets == 1, "Dispatch one via inspector")
+	_check(line.warehouse_count() == 1 and line.dispatched_pallets == 1, "Dispatch one via inspector")
 	_click_button("Dispatch all")
-	_check(line.warehouse_count() == 0 and line.dispatched_pallets == 4, "Dispatch all via inspector")
-
-	_click_button("▶  Play")
-	for index in 25:
-		_factory._process(1.0)
-		if line.warehouse_count() > 0:
-			break
-	_check(line.warehouse_count() > 0, "Live scene resumes deliveries after dispatch")
+	_check(line.warehouse_count() == 0 and line.dispatched_pallets == 2, "Dispatch all via inspector")
 	_check(_find_button("Reset") == null, "No Reset button in the transport bar")
-	line.reset()
-	_check(line.elapsed_ticks == 0 and not line.playing and line.warehouse_count() == 0
-		and line.warehouse.size() == 96, "Sandbox reset clears the run and keeps fixed capacity")
 	_key(KEY_ESCAPE)
 	_check(not inspector.visible, "Escape closes inspector")
 

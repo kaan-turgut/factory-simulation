@@ -7,6 +7,7 @@ const Operator = Line.Operator
 const Primitives = preload("res://world/primitives.gd")
 const Equipment = preload("res://world/equipment_view.gd")
 const Stock = preload("res://world/stock_models.gd")
+const Semi = preload("res://world/semi_models.gd")
 const Industrial = preload("res://world/industrial_models.gd")
 
 const RUBBER := Color("#29373f")
@@ -30,6 +31,14 @@ const CARRIED_SACK_SCALE := 0.55
 const TRAY_ANCHOR := Vector3(0, 1.08, 0.36)
 const TRAY_SIZE := Vector3(0.42, 0.1, 0.56)
 const TRAY_PITCH := 0.11
+## Semi-finished containers carried at the SFG store (see semi_models.gd): cream pails side by
+## side, hanging from the hands at the tray anchor; every other container held in front, its long
+## side across the body, two stacked.
+const PAIL_SPACING := 0.33
+const PAIL_DROP := 0.36
+## Cart shelf spots, two per shelf, on the trolley's rack pivot.
+const CART_SPOTS: Array[Vector3] = [Vector3(-0.236, 0.423, 0), Vector3(0.236, 0.423, 0), Vector3(-0.236, 0.913, 0),
+	Vector3(0.236, 0.913, 0), Vector3(-0.236, 1.403, 0), Vector3(0.236, 1.403, 0)]
 ## The cart handle sits at the worker's own position, so the model steps back to hold it.
 const CART_STAND_BACK := -0.33
 const JACK_STAND_BACK := -0.61
@@ -41,6 +50,12 @@ class CrewModel:
 	var sack: Node3D
 	var trays: Array[Node3D] = []
 	var tray_cart := &""
+	## Carried containers by kind, built on first use; what they hold, as "code|colour".
+	var carried: Dictionary[String, Array] = {}
+	var carried_key := ""
+	var holding := false
+	var hand: Node3D
+	var hold := Transform3D.IDENTITY
 	var clip := &""
 	var handler := false
 	var sit_drop := 0.0
@@ -56,6 +71,12 @@ var _crew: Dictionary[StringName, CrewModel] = {}
 var _worker_materials: Dictionary[String, StandardMaterial3D] = {}
 var _worker_count := 0
 var _cart_coating := {}
+## Each cart's load sets by container kind ("sheets" for wafer stacks, built with the cart; the
+## others on first use). `inventory_slots` is the set of what it carries.
+var _cart_sets: Dictionary[StringName, Dictionary] = {}
+var _cart_racks: Dictionary[StringName, Node3D] = {}
+## Product colour of what a cart carries (for the containers a worker carries off it).
+var _cart_colour: Dictionary[StringName, Color] = {}
 var _forklift: Equipment
 var _forks: Node3D
 var _mast: Node3D
@@ -75,15 +96,12 @@ func _init(parent: Node3D, draw: Primitives, stock: Stock, erp_enabled: bool, ki
 	_draw = draw
 	_stock = stock
 	_kit = kit
-	for index in 2:
-		_build_worker(StringName("Platform%d" % (index + 1)), true)
 	for index in Layout.MAX_CREW:
 		_build_worker(StringName("Worker%d" % (index + 1)), false)
 	if erp_enabled:
 		_build_worker(Line.ERP.MATERIAL_HANDLER_ID, false, true)
 		_build_pallet_jack(views[Line.ERP.MATERIAL_HANDLER_ID])
 	for index in Layout.MAX_CARTS:
-		_build_cart(StringName("Raw%d" % (index + 1)), true)
 		_build_cart(StringName("Cooked%d" % (index + 1)), false)
 		if erp_enabled:
 			_build_cart(StringName("Coated%d" % (index + 1)), false, true)
@@ -105,23 +123,12 @@ func refresh(line: Line) -> void:
 			continue
 		var cart := line.find_cart(id)
 		views[id].set_active(cart != null)
-		if cart != null:
-			var handled := _sfg_fill(line, cart)
-			views[id].fill_slots(cart.stock.occupancy() if handled < 0.0 else handled)
-			if line.erp == null:
-				continue
-			var material := cart.material
-			if material.is_empty() and cart.coated and not cart.order_id.is_empty():
-				material = line.erp.orders[cart.order_id].code
-			if _cart_coating.get(id, "") == material:
-				continue
-			_cart_coating[id] = material
-			var spec: Dictionary = line.erp.catalog.materials.get(material, {})
-			# Coated loads and coloured products show plain; bare sheets keep their bake texture.
-			var coating: String = spec.get("coating_color", "#d8bd83" if cart.coated else "")
-			var tint: Material = null if coating.is_empty() else _draw.material(Color(coating))
-			for wafer in views[id].inventory_slots:
-				(wafer.get_child(0) as MeshInstance3D).material_override = tint
+		if cart == null:
+			continue
+		if line.erp != null:
+			_dress_cart(line, cart)
+		var handled := _sfg_fill(line, cart)
+		views[id].fill_slots(cart.stock.occupancy() if handled < 0.0 else handled)
 	_load.refresh(line.lift_load)
 	var fork_y := 0.07
 	if line.lift_load != null:
@@ -157,23 +164,16 @@ func _refresh_jack_load(book: Line.ERP) -> void:
 	_jack_packaging.position.x = 0.21 if ingredients else 0.0
 
 
-var freight_cage: Node3D
-
-
 func animate(line: Line, delta: float) -> void:
 	var alpha := line.interpolation()
 	var t := line.elapsed_seconds() + alpha * Line.STEP_SECONDS
 	var turn := 1.0 if line.elapsed_ticks == 0 else 1.0 - exp(-18.0 * delta) if line.playing else 0.0
-	for operator in line.platform_crew:
-		_pose_worker(operator, alpha, turn, delta, line)
 	for operator in line.floor_crew:
 		_pose_worker(operator, alpha, turn, delta, line)
 	if _jack_load != null and line.erp != null:
 		var handler := line.erp.material_handler
 		_follow_or_park_jack(handler, line.layout)
 		_pose_worker(handler, alpha, 1.0 if delta == 0.0 else turn, delta, line)
-		if freight_cage != null:
-			_move_cage(handler, line.layout, alpha)
 		var unloading := handler.state == Operator.State.UNLOADING
 		var lift := clampf(handler.remaining, 0.0, 1.0) if unloading else 1.0
 		_jack_forks.position.y = 0.065 * lift if _jack_load.visible else 0.0
@@ -187,6 +187,53 @@ func animate(line: Line, delta: float) -> void:
 		view.rotation.y = lerp_angle(view.rotation.y, cart.heading, turn)
 	_forklift.position = line.forklift.previous_position.lerp(line.forklift.position, alpha)
 	_forklift.rotation.y = lerp_angle(_forklift.rotation.y, line.forklift.heading, turn)
+
+
+## Loads the cart as what it carries: each semi-finished family in its own container
+## (semi_models.gd), dressed in the product's colours; baked sheets as wafer stacks with their bake
+## texture, coated loads and coloured products plain.
+func _dress_cart(line: Line, cart: Line.Cart) -> void:
+	var id := cart.id
+	var material := cart.material
+	if material.is_empty() and cart.coated and not cart.order_id.is_empty():
+		material = line.erp.orders[cart.order_id].code
+	if _cart_coating.get(id, "") == material:
+		return
+	_cart_coating[id] = material
+	var view := views[id]
+	var kind := Semi.kind_of(material)
+	if kind == "":
+		kind = "sheets"
+	var slots := _cart_load(id, kind)
+	for other: String in _cart_sets[id]:
+		if other != kind:
+			for slot: Node3D in _cart_sets[id][other]:
+				slot.hide()
+	view.inventory_slots.assign(slots)
+	view.squash_slots = kind == "sheets"
+	var spec: Dictionary = line.erp.catalog.materials.get(material, {})
+	var coating: String = spec.get("coating_color", "#d8bd83" if cart.coated else "")
+	if kind != "sheets":
+		var colour := Color(coating) if Color.html_is_valid(coating) else Color("#e3d3ad")
+		_cart_colour[id] = colour
+		for slot: Node3D in slots:
+			Semi.dress(slot, material, colour)
+		return
+	var tint: Material = null if coating.is_empty() else _draw.material(Color(coating))
+	for wafer: Node3D in slots:
+		(wafer.get_child(0) as MeshInstance3D).material_override = tint
+
+
+## A cart's slots for a container kind, built hidden on first use.
+func _cart_load(id: StringName, kind: String) -> Array:
+	if not _cart_sets[id].has(kind):
+		var slots: Array[Node3D] = []
+		for spot in CART_SPOTS:
+			var slot := Semi.slot(_cart_racks[id], spot, kind, _stock)
+			slot.hide()
+			slots.append(slot)
+		_cart_sets[id][kind] = slots
+	return _cart_sets[id][kind]
 
 
 ## Fill a cart shows while a worker carries trays between it and the SFG store, or -1 when none is.
@@ -218,16 +265,6 @@ func _follow_or_park_jack(handler: Operator, layout: Line.Layout) -> void:
 		_jack_unplaced = false
 
 
-## The cage follows the handler while he stands in it; otherwise it waits where he left it.
-func _move_cage(handler: Operator, layout: Line.Layout, alpha: float) -> void:
-	var at := handler.previous_position.lerp(handler.position, alpha)
-	var base := layout.freight_lift_base()
-	var inside := absf(at.x - base.x) < 1.4 and absf(at.z - base.z) < 1.3
-	var top := layout.freight_lift_top().y
-	var level := at.y if inside else (top if at.y > top * 0.5 else 0.0)
-	freight_cage.position.y = clampf(level, 0.0, top)
-
-
 func _pose_worker(worker: Operator, alpha: float, turn: float, delta: float, line: Line) -> void:
 	var model := _crew[worker.id]
 	var handling := worker.state in [Operator.State.LOADING, Operator.State.UNLOADING]
@@ -239,7 +276,7 @@ func _pose_worker(worker: Operator, alpha: float, turn: float, delta: float, lin
 	var heading := worker.heading
 	if shuttle.is_empty():
 		model.view.position = worker.previous_position.lerp(worker.position, alpha)
-		if model.trays[0].visible:
+		if model.trays[0].visible or model.holding:
 			_show_trays(model, 0, line, worker)
 	else:
 		model.view.position = shuttle.position
@@ -303,13 +340,39 @@ func _pose_worker(worker: Operator, alpha: float, turn: float, delta: float, lin
 	model.sack.visible = carrying
 
 
-## Shows `count` carried trays, dressed like the wafers on the worker's cart.
+## Shows `count` carried trays, dressed like the wafers on the worker's cart, or as many of the
+## cart's containers when it carries anything but baked sheets.
 func _show_trays(model: CrewModel, count: int, line: Line, worker: Operator) -> void:
+	var job = line.floor_assignments.get(worker.id) if count > 0 else null
+	var cart_id: StringName = job.cart.id if job != null else &""
+	var material: String = _cart_coating.get(cart_id, "")
+	var kind := Semi.kind_of(material) if count > 0 else ""
+	var loose := kind != "" and kind != "sheets"
 	for index in model.trays.size():
-		model.trays[index].visible = index < count
-	if count == 0:
+		model.trays[index].visible = not loose and index < count
+	for other: String in model.carried:
+		for item: Node3D in model.carried[other]:
+			item.visible = false
+	model.holding = loose
+	if loose:
+		var items := _carried(model, kind)
+		for index in items.size():
+			var item: Node3D = items[index]
+			item.visible = index < count
+			if kind == "cream":
+				# One pail in the middle, two side by side.
+				var side := 0.0 if count == 1 else (index - 0.5) * PAIL_SPACING
+				item.position = model.hold.origin + model.hold.basis * Vector3(side, -PAIL_DROP, 0)
+			else:
+				var height := Semi.unit_height(kind)
+				item.position = model.hold.origin + model.hold.basis * Vector3(0, -0.6 * height + index * height, 0)
+		var colour: Color = _cart_colour.get(cart_id, Color("#e3d3ad"))
+		var key := "%s|%s" % [material, colour.to_html()]
+		if model.carried_key != key:
+			model.carried_key = key
+			for item: Node3D in items:
+				Semi.dress(item, material, colour)
 		return
-	var job = line.floor_assignments.get(worker.id)
 	if job == null or job.cart.id == model.tray_cart or not views.has(job.cart.id):
 		return
 	model.tray_cart = job.cart.id
@@ -318,6 +381,20 @@ func _show_trays(model: CrewModel, count: int, line: Line, worker: Operator) -> 
 		var sheets := tray.get_child(1) as MeshInstance3D
 		sheets.mesh = slot.mesh
 		sheets.material_override = slot.material_override
+
+
+## A worker's carried containers of a kind, built hidden on first use: pails upright, the rest
+## turned so their long side runs across the body.
+func _carried(model: CrewModel, kind: String) -> Array:
+	if not model.carried.has(kind):
+		var items: Array[Node3D] = []
+		for index in Line.SFG_TRAYS_PER_TRIP:
+			var item := Semi.slot(model.hand, Vector3.ZERO, kind, _stock)
+			item.basis = model.hold.basis if kind == "cream" else model.hold.basis * Basis(Vector3.UP, PI * 0.5)
+			item.hide()
+			items.append(item)
+		model.carried[kind] = items
+	return model.carried[kind]
 
 
 func _view(id: StringName, size: Vector3, tint: Color, offset: Vector3 = Vector3.ZERO) -> Equipment:
@@ -378,6 +455,9 @@ func _build_worker(id: StringName, platform: bool, handler: bool = false) -> voi
 		tray.add_child(sheets)
 		tray.hide()
 		model.trays.append(tray)
+	# Semi-finished containers take the trays' place when the cart carries them (`_carried`).
+	model.hand = attachment
+	model.hold = hold
 	model.player.play(&"Idle")
 	# Pose the skeleton at once: instances load paused, and a paused player never runs a frame,
 	# which would leave the worker in the model's T-shaped rest pose.
@@ -570,6 +650,8 @@ func _build_cart(id: StringName, raw: bool, coated: bool = false) -> void:
 	k.cylinder(tray, Vector3(0, 1.05, -0.7), 0.018, 0.82, k.polished, Industrial.X, 10)
 	k.cylinder(tray, Vector3(0, 1.05, -0.7), 0.024, 0.5, band, Industrial.X, 10)
 	_draw.batch_static(tray)
+	_cart_sets[id] = {"sheets": view.inventory_slots.duplicate()}
+	_cart_racks[id] = tray
 
 
 func _build_forklift() -> void:
