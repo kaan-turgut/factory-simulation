@@ -18,6 +18,8 @@ const CREAM := Color("#f1e6c8")
 const BED_Y := 0.97
 const BELT_WIDTH := 1.2
 const BELT_SPEED := 0.43
+## Packer pairs (one each side) along a packing belt; matches WC-FIL-01's `packers` / 2.
+const PACKING_STATIONS := 2
 
 var _kit: Industrial
 var _station: Node3D
@@ -40,6 +42,8 @@ var _spinners: Array = []
 var _product: StandardMaterial3D
 var _package: StandardMaterial3D
 var beacon_mount: Vector3
+## Packer positions along a packing belt (local x).
+var stations: Array[float] = []
 
 
 func _init(kit: Industrial, station: Node3D, mode: StringName, length: float, accent: Color) -> void:
@@ -58,6 +62,7 @@ func _init(kit: Industrial, station: Node3D, mode: StringName, length: float, ac
 	match mode:
 		&"Spreader": _spreader()
 		&"Cutter": _cutter()
+		&"PackingBelt": _packing_belt()
 		&"CoolingTunnel": _tunnel()
 		&"GumConditioner":
 			_tunnel()
@@ -92,6 +97,8 @@ func animate(working: bool, delta: float) -> void:
 			# Dwell above the belt, then lower the blade and retract it.
 			var stroke := pow(sin(fposmod(_phase * 1.7, 1.0) * PI), 5.0)
 			_ram.position.y = 1.52 - 0.24 * stroke
+		&"PackingBelt":
+			pass
 		&"CoolingTunnel", &"GumConditioner":
 			for fan in _rollers:
 				fan.rotate_y(-delta * 8.0)
@@ -109,11 +116,27 @@ func animate(working: bool, delta: float) -> void:
 		var progress := fposmod(_phase * BELT_SPEED + float(index) / _loads.size(), 1.0)
 		_loads[index].position.x = lerpf(-_length * 0.5 + 0.28, _length * 0.5 - 0.28, progress)
 		_finished[index].visible = _loads[index].position.x > 0.35
+	if _mode == &"PackingBelt":
+		_pick_rows(true)
 
 
 func show_loads(working: bool) -> void:
 	for item in _loads:
 		item.visible = working
+	if _mode == &"PackingBelt" and working:
+		_pick_rows(true)
+
+
+## On a packing belt each row of fingers narrows as it passes a pair of packers, who take a share
+## from both edges, and is gone after the last pair.
+func _pick_rows(working: bool) -> void:
+	for item in _loads:
+		var passed := 0
+		for x in stations:
+			if item.position.x > x:
+				passed += 1
+		item.visible = working and passed < stations.size()
+		item.scale.z = maxf(0.05, 1.0 - float(passed) / stations.size())
 
 
 ## Colours of the product pieces and their retail packs on the belt.
@@ -339,6 +362,28 @@ func _cutter() -> void:
 	_hmi_pedestal(Vector3(1.7, 1.35, 1.05))
 	beacon_mount = Vector3(0.0, 2.5, 0.85)
 	_load_train(3, Vector3(0.53, 0.066, 0.98), &"cut")
+
+
+# --- Hand-packing belt ------------------------------------------------------------
+
+## Belt after the cutter where packers on both sides put the cut fingers into crates. Each packer
+## has a crate ledge just below the belt edge, downstream of where they stand (`stations`).
+func _packing_belt() -> void:
+	var k := _kit
+	var half := _length * 0.5
+	k.box(_root, Vector3(half - 0.03, BED_Y + 0.13, 0), Vector3(0.04, 0.16, BELT_WIDTH + 0.08), k.polished)
+	for index in PACKING_STATIONS:
+		stations.append(-half + 1.2 + index * 2.0)
+	for x in stations:
+		for side: float in [-1.0, 1.0]:
+			var ledge := Vector3(x + 0.6, 0.84, side * 0.98)
+			k.box(_root, ledge, Vector3(0.68, 0.025, 0.46), k.stainless)
+			k.box(_root, ledge + Vector3(0, 0.035, side * 0.225), Vector3(0.68, 0.05, 0.015), k.polished)
+			for dx: float in [-0.3, 0.3]:
+				k.box(_root, Vector3(ledge.x + dx, 0.79, side * 0.8), Vector3(0.03, 0.08, 0.3), k.stainless_dark)
+	k.box(_root, Vector3(-half + 0.25, BED_Y + 0.2, -0.72), Vector3(0.05, 0.4, 0.05), k.stainless_dark)
+	beacon_mount = Vector3(-half + 0.25, BED_Y + 0.4, -0.72)
+	_load_train(6, Vector3(0.53, 0.066, 0.98), &"cut")
 
 
 # --- Cooling tunnel ----------------------------------------------------------------

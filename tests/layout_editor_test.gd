@@ -41,10 +41,10 @@ func _transactions_and_production() -> void:
 	var overlap := editor.preview(id, line.layout.objects[&"BakingLine02"].cell, 0)
 	_check("overlaps" in overlap.reason and not overlap.conflicts.is_empty(), "Overlapping cells are marked")
 	_check("wall" in editor.preview(id, Vector2i(-2, 15), 0).reason, "Reject an outside footprint")
-	_check("obstructed" in editor.preview(id, Vector2i(117, 57), 1).reason, "Reject an inaccessible dock")
+	_check("obstructed" in editor.preview(id, Vector2i(108, 58), 1).reason, "Reject an inaccessible dock")
 	_check(not editor.apply(overlap.changes).is_empty() and line.layout.objects[id] == old, "Invalid changes are atomic")
 
-	var rotated := editor.preview(id, Vector2i(116, 58), 1)
+	var rotated := editor.preview(id, Vector2i(107, 59), 1)
 	_check(rotated.reason.is_empty(), "A quarter turn with accessible docks validates")
 	_check(editor.apply(rotated.changes).is_empty() and line.layout.objects[id].footprint().size == Vector2i(5, 7),
 		"A quarter turn swaps the rectangular footprint")
@@ -52,8 +52,8 @@ func _transactions_and_production() -> void:
 	_check(editor.redo().is_empty() and line.layout.objects[id].turns == 1, "Redo restores the quarter turn")
 	_check(editor.undo().is_empty(), "Undo again before the move test")
 
-	var moved := editor.preview(id, Vector2i(115, 58), 0)
-	_check(moved.reason.is_empty() and editor.apply(moved.changes).is_empty(), "Move the kitchen into the free bay")
+	var moved := editor.preview(id, Vector2i(104, 58), 0)
+	_check(moved.reason.is_empty() and editor.apply(moved.changes).is_empty(), "Move the kitchen to a free cell")
 	_check(line.layout.port(id, &"input_dock") != dock and line.layout.objects.size() == original_nodes,
 		"The dock follows the move without duplicating equipment")
 	_check(line.cell_machines[id] == old_machine and line.settings == settings and line.erp.orders[planned.id].route == route,
@@ -65,7 +65,7 @@ func _transactions_and_production() -> void:
 	_check(editor.save(path).is_empty() and not editor.dirty(), "Save an independent placement file")
 	var payload: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
 	var saved_pose: Array = payload.placements["CoatingKitchen"]
-	_check(saved_pose[0] == 115 and saved_pose[1] == 58 and saved_pose[2] == 0 and not payload.has("materials"),
+	_check(saved_pose[0] == 104 and saved_pose[1] == 58 and saved_pose[2] == 0 and not payload.has("materials"),
 		"The layout file contains stable IDs and poses")
 	var resumed := Line.new()
 	resumed.enable_erp()
@@ -73,11 +73,11 @@ func _transactions_and_production() -> void:
 	var new_editor := Editor.new(resumed)
 	_check(new_editor.load_layout(path).is_empty(), "Load the saved layout into a fresh simulation")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
-	_check(resumed.layout.objects[id].cell == Vector2i(115, 58), "The kitchen persisted at the new cell")
+	_check(resumed.layout.objects[id].cell == Vector2i(104, 58), "The kitchen persisted at the new cell")
 	_check(new_editor.reset_default().is_empty() and resumed.layout.objects[id].cell == old.cell, "Restore defaults")
-	_check(new_editor.undo().is_empty() and resumed.layout.objects[id].cell == Vector2i(115, 58), "Undo the default reset")
+	_check(new_editor.undo().is_empty() and resumed.layout.objects[id].cell == Vector2i(104, 58), "Undo the default reset")
 	var saved_shift := Save.restore(Save.snapshot(resumed))
-	_check(saved_shift.error.is_empty() and saved_shift.line.layout.objects[id].cell == Vector2i(115, 58),
+	_check(saved_shift.error.is_empty() and saved_shift.line.layout.objects[id].cell == Vector2i(104, 58),
 		"Operational snapshots also retain confirmed placements")
 
 	var order := resumed.erp.create_order("TEMPERED-1001", 20.0, 0, 1)

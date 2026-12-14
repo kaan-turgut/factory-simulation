@@ -162,7 +162,7 @@ func _minimum_lot_and_yield() -> void:
 func _filled_family() -> void:
 	var line := _line()
 	var book := line.erp
-	var moved := line.layout.move(&"CoatingKitchen", Vector2i(115, 58), 0)
+	var moved := line.layout.move(&"CoatingKitchen", Vector2i(104, 58), 0)
 	_check(moved.is_empty(), "Move the coating kitchen in the wafer room with valid cart routes")
 	var cutter_dock := line.layout.port(&"FillingLine", &"input_dock")
 	var plan := Plan.new()

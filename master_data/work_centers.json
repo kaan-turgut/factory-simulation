@@ -150,9 +150,12 @@
     "coatings": [],
     "technical": {
       "input_kg": 150,
-      "output_kg": 60,
+      "output_kg": 180,
       "internal_kg": 120,
-      "rate": 600
+      "rate": 600,
+      "crate_kg": 7.5,
+      "packers": 4,
+      "collect_at": 0.8
     },
     "available": true,
     "supply_location": "",

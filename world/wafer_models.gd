@@ -1,21 +1,38 @@
 extends RefCounted
 ## Wafer line equipment. The batter mixer with its holding tank, the baking lines (tong oven and
 ## sheet cooler), the book cooler and the coating kitchen are Blender models from
-## tools/blender/build_wafer_line.py. The filling line puts the book cooler between the existing
-## spreader and cutter models; the coating line pairs the enrober with a cooling tunnel. Moving parts
-## follow the simulation's work-center state. Visual only.
+## tools/blender/build_wafer_line.py. The filling line runs spreader, book cooler, cutter and a
+## hand-packing belt end to end, with four packers filling crates and the filled-crate stacks at the
+## end; the coating line pairs the enrober with a cooling tunnel. Moving parts follow the
+## simulation's work-center state. Visual only.
 
 const Industrial = preload("res://world/industrial_models.gd")
 const Equipment = preload("res://world/equipment_view.gd")
 const NutModels = preload("res://world/nut_models.gd")
 const Processing = preload("res://world/processing_models.gd")
 const Stock = preload("res://world/stock_models.gd")
+const Semi = preload("res://world/semi_models.gd")
 
 const BAKING_LINE := "res://assets/wafer_line/baking_line.glb"
 const BATTER_MIXER := "res://assets/wafer_line/batter_mixer.glb"
 const BOOK_COOLER := "res://assets/wafer_line/book_cooler.glb"
 const COATING_KITCHEN := "res://assets/wafer_line/coating_kitchen.glb"
 const BATTER := Color("#ecdcae")
+## Filling line sections along its length, infeed first. The book cooler's span includes its 0.5 m
+## entry and exit belts, so the sections meet belt to belt.
+const SPREADER_LENGTH := 5.7
+const COOLER_SPAN := 10.8
+const CUTTER_LENGTH := 4.7
+## Bay at the discharge end for the filled-crate stacks: four dollies, six crates high.
+const STACK_BAY := 1.9
+const STACKS := 4
+const STACK_LEVELS := 6
+const CRATE_HEIGHT := 0.12
+const DOLLY_TOP := 0.15
+## Packers wear white hygiene coats, unlike the orange floor crew.
+const PACKER_VEST := Color("#e8edf0")
+const PACKER_MODELS: Array[String] = ["worker_female_light", "worker_male_dark", "worker_female_dark",
+	"worker_male_light", "worker_male_light", "worker_female_dark"]
 
 
 ## Batter mixer: the agitator drive turns while a batch mixes, the tank stirrer while batter is held.
@@ -50,17 +67,28 @@ class BakingModel:
 			fan.rotate_y(-delta * 9.0)
 
 
-## Filling line: spreader, book cooler fans and cutter run together.
+## Filling line: spreader, book cooler fans, cutter and packing belt run together. Four packers
+## (two a side) put the cut fingers into crates on ledges beside them; full crates go onto the
+## stacks at the end, which are the simulation's output buffer.
 class FillingModel:
 	var spreader: Processing
 	var cutter: Processing
+	var packing: Processing
 	var belt: StandardMaterial3D
 	var fans: Array[Node3D] = []
+	var packers: Array[AnimationPlayer] = []
+	var open_crates: Array[Node3D] = []
+	var stacks: MultiMeshInstance3D
+	var stack_loads: MultiMeshInstance3D
 	var _phase := 0.0
+	var _clip := &""
+	var _settled := 0.0
+	var _code := ""
 
 	func animate(running: bool, delta: float) -> void:
 		spreader.animate(running, delta)
 		cutter.animate(running, delta)
+		packing.animate(running, delta)
 		if not running or delta <= 0.0:
 			return
 		_phase += delta
@@ -71,6 +99,48 @@ class FillingModel:
 	func show_loads(working: bool) -> void:
 		spreader.show_loads(working)
 		cutter.show_loads(working)
+		packing.show_loads(working)
+
+	## Packers pick while product reaches them and stand otherwise. Their skeletons stop once the
+	## idle pose has blended in, while the simulation is paused, and when the camera is far away.
+	func pose_packers(working: bool, playing: bool, near: bool, delta: float) -> void:
+		var clip := &"PickUp_Table" if working else &"Idle"
+		if clip != _clip:
+			_clip = clip
+			_settled = 0.0
+			for index in packers.size():
+				var player := packers[index]
+				player.play(clip, 0.3 if playing else 0.0)
+				if working:
+					player.seek(fposmod(index * 0.41, player.current_animation_length), true)
+				elif not playing:
+					_apply_pose(player)
+		_settled = 0.0 if working else _settled + delta
+		for player in packers:
+			player.speed_scale = 0.8
+			player.active = playing and near and _settled < 0.7
+
+	## The packers' crates (`fills`, 0…1 each) and `stacked` crates on the stacks, holding `code`.
+	func show_crates(code: String, colour: Color, fills: Array, stacked: int) -> void:
+		if code != _code and not code.is_empty():
+			_code = code
+			for crate in open_crates:
+				Semi.dress(crate, code, colour)
+			stack_loads.multimesh.mesh = (open_crates[0].get_node("Load") as MeshInstance3D).mesh
+		for index in open_crates.size():
+			var fill: float = fills[index] if index < fills.size() else 0.0
+			var contents := open_crates[index].get_node("Load") as Node3D
+			contents.visible = fill > 0.02
+			contents.scale.y = maxf(0.15, fill)
+		var shown := clampi(stacked, 0, stacks.multimesh.instance_count)
+		stacks.multimesh.visible_instance_count = shown
+		stack_loads.multimesh.visible_instance_count = shown if stack_loads.multimesh.mesh != null else 0
+
+	static func _apply_pose(player: AnimationPlayer) -> void:
+		var was_active := player.active
+		player.active = true
+		player.advance(0.0)
+		player.active = was_active
 
 
 ## Coating kitchen: kettle stirrers turn while a melt runs; the chocolate takes the order's colour.
@@ -115,6 +185,7 @@ class CoatingModel:
 
 var _kit: Industrial
 var _loader: NutModels
+var _coat: StandardMaterial3D
 
 
 func _init(kit: Industrial) -> void:
@@ -155,9 +226,20 @@ func build_baking_line(station: Equipment, accent: Color) -> BakingModel:
 func build_filling_line(station: Equipment, accent: Color, length: float) -> FillingModel:
 	var model := FillingModel.new()
 	var half := length * 0.5
-	model.spreader = Processing.new(_kit, _segment(station, Vector3(-half + 3.15, 0, 0)), &"Spreader", 5.7, accent)
-	model.cutter = Processing.new(_kit, _segment(station, Vector3(half - 3.0, 0, 0)), &"Cutter", 4.7, accent)
+	# Sections meet belt to belt from the infeed: spreader, book cooler, cutter, packing belt.
+	var start := -half + 0.3
+	var cooler := start + SPREADER_LENGTH + COOLER_SPAN * 0.5
+	var cut_start := start + SPREADER_LENGTH + COOLER_SPAN
+	var pack_start := cut_start + CUTTER_LENGTH
+	var pack_length := half - STACK_BAY - pack_start
+	model.spreader = Processing.new(_kit, _segment(station, Vector3(start + SPREADER_LENGTH * 0.5, 0, 0)), &"Spreader",
+		SPREADER_LENGTH, accent)
+	model.cutter = Processing.new(_kit, _segment(station, Vector3(cut_start + CUTTER_LENGTH * 0.5, 0, 0)), &"Cutter",
+		CUTTER_LENGTH, accent)
+	var belt_centre := pack_start + pack_length * 0.5
+	model.packing = Processing.new(_kit, _segment(station, Vector3(belt_centre, 0, 0)), &"PackingBelt", pack_length, accent)
 	var root := _kit.model_root(station, "BookCoolerModel")
+	root.position.x = cooler
 	model.belt = _kit.scrolling_belt(Color("#dfe7ea"), Vector2(2.0, 1.0))
 	var pivots := _loader._instantiate(BOOK_COOLER, root, accent,
 		{"belt": model.belt, "wafer": Stock.wafer_triplanar(Stock.COOKED)})
@@ -166,7 +248,106 @@ func build_filling_line(station: Equipment, accent: Color, length: float) -> Fil
 	_kit.stack_light(station, root, Vector3(4.4, 1.95, -1.6))
 	_finish(station, root, pivots)
 	_share_beacon(station)
+	_packing_area(station, model, belt_centre, pack_start, half)
 	return model
+
+
+## Packers, their crates, the empty-crate stacks at the start of the packing belt and the
+## filled-crate stacks on dollies in the bay at the end.
+func _packing_area(station: Equipment, model: FillingModel, belt_centre: float, pack_start: float, half: float) -> void:
+	var k := _kit
+	var root := k.model_root(station, "PackingArea")
+	var across := Basis(Vector3.UP, PI * 0.5)
+	for x in model.packing.stations:
+		for side: float in [-1.0, 1.0]:
+			var crate := Semi.slot(station, Vector3(belt_centre + x + 0.6, 0.8525, side * 0.98), "fingers", null)
+			crate.basis = across
+			model.open_crates.append(crate)
+			model.packers.append(_packer(station, Vector3(belt_centre + x, 0, side * 1.12), side, model.packers.size()))
+	# Empty crates, stacked eight high on a dolly each side of the cutter's discharge: they never run out.
+	var empty := MultiMesh.new()
+	empty.transform_format = MultiMesh.TRANSFORM_3D
+	empty.mesh = Semi.container_mesh("fingers")
+	empty.instance_count = 16
+	var index := 0
+	for side: float in [-1.0, 1.0]:
+		var spot := Vector3(pack_start + 0.35, 0, side * 1.55)
+		_dolly(root, spot, true)
+		for level in 8:
+			empty.set_instance_transform(index, Transform3D(across, spot + Vector3(0, DOLLY_TOP + level * CRATE_HEIGHT, 0)))
+			index += 1
+	_multimesh(station, empty, "EmptyCrates")
+	# Filled-crate bay: a painted outline and four dollies; crates fill one stack at a time.
+	var bay := half - STACK_BAY * 0.5
+	for z: float in [-1.85, 1.85]:
+		k.box(root, Vector3(bay, 0.004, z), Vector3(STACK_BAY - 0.1, 0.006, 0.06), k.safety)
+	for x: float in [bay - STACK_BAY * 0.5 + 0.08, bay + STACK_BAY * 0.5 - 0.08]:
+		k.box(root, Vector3(x, 0.004, 0), Vector3(0.06, 0.006, 3.7), k.safety)
+	var full := MultiMesh.new()
+	full.transform_format = MultiMesh.TRANSFORM_3D
+	full.mesh = Semi.container_mesh("fingers")
+	full.instance_count = STACKS * STACK_LEVELS
+	var loads := MultiMesh.new()
+	loads.transform_format = MultiMesh.TRANSFORM_3D
+	loads.instance_count = full.instance_count
+	index = 0
+	for stack in STACKS:
+		var spot := Vector3(bay, 0, 1.35 - stack * 0.9)
+		_dolly(root, spot, false)
+		for level in STACK_LEVELS:
+			var place := Transform3D(Basis.IDENTITY, spot + Vector3(0, DOLLY_TOP + level * CRATE_HEIGHT, 0))
+			full.set_instance_transform(index, place)
+			loads.set_instance_transform(index, place)
+			index += 1
+	full.visible_instance_count = 0
+	loads.visible_instance_count = 0
+	model.stacks = _multimesh(station, full, "FilledCrates")
+	model.stack_loads = _multimesh(station, loads, "FilledCrateLoads")
+	model.stack_loads.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	k.finish(root)
+
+
+func _multimesh(station: Node3D, multimesh: MultiMesh, title: String) -> MultiMeshInstance3D:
+	var node := MultiMeshInstance3D.new()
+	node.name = title
+	node.multimesh = multimesh
+	station.add_child(node)
+	return node
+
+
+## Low four-wheel crate dolly; `across` turns it with the crate's long side along the line.
+func _dolly(root: Node3D, at: Vector3, across: bool) -> void:
+	var k := _kit
+	var size := Vector3(0.62, 0.04, 0.42) if across else Vector3(0.42, 0.04, 0.62)
+	k.box(root, at + Vector3(0, DOLLY_TOP - 0.02, 0), size, k.paint(Semi.CRATE_BLUE.darkened(0.35)))
+	for dx: float in [-1.0, 1.0]:
+		for dz: float in [-1.0, 1.0]:
+			k.caster(root, at + Vector3(dx * (size.x * 0.5 - 0.06), 0, dz * (size.z * 0.5 - 0.06)), 0.045)
+
+
+## A packer at the belt, facing it, in a white coat. Model and clip handling follow the floor crew
+## (logistics_view): the worker GLBs' `Tint` material is the coat.
+func _packer(station: Node3D, at: Vector3, side: float, index: int) -> AnimationPlayer:
+	var scene: PackedScene = load("res://assets/characters/%s.glb" % PACKER_MODELS[index % PACKER_MODELS.size()])
+	var rig := scene.instantiate() as Node3D
+	rig.name = "Packer%d" % index
+	rig.position = at
+	rig.rotation.y = PI if side > 0.0 else 0.0
+	station.add_child(rig)
+	var player := rig.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer
+	player.get_animation(&"PickUp_Table").loop_mode = Animation.LOOP_LINEAR
+	for mesh: MeshInstance3D in rig.find_children("*", "MeshInstance3D", true, false):
+		for surface in mesh.mesh.get_surface_count():
+			var source := mesh.mesh.surface_get_material(surface) as StandardMaterial3D
+			if source != null and source.resource_name == "Tint":
+				if _coat == null:
+					_coat = source.duplicate() as StandardMaterial3D
+					_coat.albedo_color = PACKER_VEST
+				mesh.set_surface_override_material(surface, _coat)
+	player.play(&"Idle")
+	FillingModel._apply_pose(player)
+	player.active = false
+	return player
 
 
 func build_kitchen(station: Equipment, accent: Color) -> KitchenModel:

@@ -157,7 +157,7 @@ func _competing_demand() -> void:
 ## A coated product from purchase to dispatch on a moved coating kitchen, with a save mid-run.
 func _planning_and_manufacturing() -> void:
 	var layout := Line.Layout.new()
-	_check(layout.move(&"CoatingKitchen", Vector2i(115, 58), 0).is_empty(), "The ERP uses the placed factory layout")
+	_check(layout.move(&"CoatingKitchen", Vector2i(104, 58), 0).is_empty(), "The ERP uses the placed factory layout")
 	var line := Line.new(layout)
 	line.enable_erp()
 	var b := line.erp
@@ -187,7 +187,7 @@ func _planning_and_manufacturing() -> void:
 			if loaded.error.is_empty():
 				copy = loaded.line
 				saved_at = b.now
-				_check(not copy.playing and copy.layout.objects[&"CoatingKitchen"].cell == Vector2i(115, 58), "Restore paused with the same placement")
+				_check(not copy.playing and copy.layout.objects[&"CoatingKitchen"].cell == Vector2i(104, 58), "Restore paused with the same placement")
 				copy.set_playing(true)
 		elif copy != null:
 			copy.advance(120.0)

@@ -66,6 +66,8 @@ const TRAYS := {&"NutRoaster": Vector3(1.15, 0.77, -1.92), &"PouchPacker": Vecto
 ## Semi-finished container on each cell's outfeed table (semi_models.gd): the cell's output.
 const OUTFEED_KINDS := {&"CreamMixer": "cream", &"GumMixer": "mass", &"GumSheeter": "cores", &"FruitFormer": "cores",
 	&"GumConditioner": "centres", &"GumPan01": "coated", &"GumPan02": "coated", &"GumPan03": "coated", &"NutRoaster": "kernels"}
+## Packers' skeletons only animate while the camera is within this distance of the filling line.
+const PACKER_RANGE := 70.0
 const NO_TRAY := [&"BatterMixer", &"FillingLine", &"CoatingKitchen", &"CoatingLine01", &"CoatingLine02"]
 
 var layout: Layout
@@ -1069,6 +1071,7 @@ func _refresh_cells(line: Line) -> void:
 			node.fill_slots(0.0 if cell == null else cell.output.occupancy())
 		if id == &"FillingLine" and _filling != null:
 			_filling.show_loads(cell != null and cell.machine.state == Line.Machine.State.RUNNING)
+			_show_filling_crates(line, cell)
 	for id: StringName in _coating:
 		var coating: String = line.order_at(id).get("recipe", {}).get("spec", {}).get("coating_color", "")
 		if Color.html_is_valid(coating):
@@ -1159,6 +1162,30 @@ func _cream_pallet_mesh() -> ArrayMesh:
 	return _sfg_mesh(parts)
 
 
+## The packers' open crates and the filled-crate stacks at the end of the filling line. Each packer
+## takes a sixth of the flow, so their crates fill in turn (staggered by the line's output); crates
+## the simulation holds back for want of stack room show full.
+func _show_filling_crates(line: Line, cell) -> void:
+	if cell == null or not cell.crated():
+		_filling.show_crates("", Color.WHITE, [], 0)
+		return
+	var order := line.order_at(&"FillingLine")
+	var colour: String = order.get("recipe", {}).get("spec", {}).get("coating_color", "")
+	var count: int = cell.packers
+	var fills := []
+	var idle: bool = cell.packing <= 0.0 and cell.inside <= 0.0
+	var cycle: float = cell.produced / (cell.crate_kg * count)
+	for index in count:
+		fills.append(0.0 if idle or cell.produced <= 0.0 else fposmod(cycle + float(index) / count, 1.0))
+	var waiting := mini(count, floori(cell.packing / cell.crate_kg + 0.001))
+	var order_by_fill := range(count)
+	order_by_fill.sort_custom(func(a: int, b: int) -> bool: return fills[a] > fills[b])
+	for rank in waiting:
+		fills[order_by_fill[rank]] = 1.0
+	_filling.show_crates(String(order.get("code", "")), Color(colour) if Color.html_is_valid(colour) else Color.WHITE,
+		fills, cell.crates())
+
+
 func _animate_cells(line: Line, delta: float) -> void:
 	var step := delta if line.playing else 0.0
 	if _batter_mixer != null:
@@ -1169,7 +1196,11 @@ func _animate_cells(line: Line, delta: float) -> void:
 		_baking[id].animate(oven != null and oven.inside > 0.0, step)
 	if _filling != null:
 		var filling := line.active_cell(&"FillingLine")
-		_filling.animate(filling != null and filling.inside > 0.0, step)
+		var flowing := filling != null and filling.inside > 0.0 and not filling.blocked()
+		_filling.animate(flowing, step)
+		var camera := get_viewport().get_camera_3d()
+		var near := camera != null and camera.global_position.distance_to(_equipment[&"FillingLine"].global_position) < PACKER_RANGE
+		_filling.pose_packers(flowing and filling.produced > 0.0, line.playing, near, delta)
 	if _kitchen != null:
 		var melt := line.active_cell(&"CoatingKitchen")
 		_kitchen.animate(melt != null and melt.remaining > 0.0, step)

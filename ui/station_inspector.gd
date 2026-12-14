@@ -212,6 +212,10 @@ func refresh(line: Line) -> void:
 					_readout.text += "\n%s%s   %s" % [code, " (pumped)" if cell.piped.has(code) else "", _stock(cell.inputs[code])]
 				if cell.standard.model in ["residence", "line"]:
 					_readout.text += "\nInside the line   %.1f kg" % cell.inside
+				if cell.crated():
+					_readout.text += "\nFilled crates   %d / %d  (cart called at %d)\nPackers' open crates   %.1f / %.1f kg" % [
+						cell.crates(), cell.crate_capacity(), ceili(cell.crate_capacity() * cell.collect_at - 0.001),
+						cell.packing, cell.packers * cell.crate_kg]
 				elif cell.standard.model == "batch":
 					_readout.text += "\nBatch remaining   %.1f s" % cell.remaining
 			for tank: String in {&"BatterMixer": ["BATTER-TANK"], &"CoatingKitchen": ["COAT-TANK"]}.get(_selection, []):

@@ -403,12 +403,15 @@ static func overlaps(catalog, parent_stage: String, child_code: String) -> bool:
 static func first_output(catalog, code: String, quantity: float, lot_kg: float = 0.0) -> float:
 	var config: Dictionary = catalog.scheduling.get("overlap", {})
 	var lot := lot_kg if lot_kg > 0.0 else float(config.get("first_lot_kg", 75.0))
-	var sample := minf(quantity, lot)
 	var best := INF
-	for route in alternatives(catalog, code, sample, 0.0):
+	for route in alternatives(catalog, code, minf(quantity, lot), 0.0):
 		var op: Dictionary = route.operations[0]
 		if not op.available or not op.has("standard"):
 			continue
+		# A hand-packed outfeed sends its first cart only when its crate stacks reach the trigger level.
+		var technical: Dictionary = op.get("technical", {})
+		var sample := minf(quantity, maxf(lot, float(technical.get("output_kg", 0.0)) * float(technical.get("collect_at", 0.0))
+			if technical.has("crate_kg") else lot))
 		var data := recipe(catalog, code, sample)
 		if data.error.is_empty():
 			best = minf(best, duration(catalog, data, op))

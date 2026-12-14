@@ -117,7 +117,7 @@ func _factory_constraints() -> void:
 func _relocated_production() -> void:
 	var plan := Layout.new()
 	var old_dock := plan.port(&"CoatingKitchen", &"input_dock")
-	_check(plan.move(&"CoatingKitchen", Vector2i(115, 58), 0).is_empty(), "The kitchen moves into the free bay")
+	_check(plan.move(&"CoatingKitchen", Vector2i(104, 58), 0).is_empty(), "The kitchen moves to a free cell")
 	_check(plan.port(&"CoatingKitchen", &"input_dock") != old_dock and plan.validate().is_empty(),
 		"Both geometry and loading destinations use the updated plan")
 	var line := Line.new(plan)

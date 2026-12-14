@@ -49,7 +49,7 @@ func _run() -> void:
 	await _pick_world(grid.cell_center(line.layout.objects[&"BakingLine02"].cell + Vector2i(4, 1)))
 	_check(_factory._placing and line.layout.objects[&"BatterMixer"].cell == old_cell,
 		"Clicking an invalid placement keeps the original station")
-	var new_cell := Vector2i(116, 58)
+	var new_cell := Vector2i(60, 63)
 	await _pick_world(grid.cell_center(new_cell))
 	var mixer := line.layout.objects[&"BatterMixer"]
 	var mixer_view := _factory.floor_view.view_of(&"BatterMixer")

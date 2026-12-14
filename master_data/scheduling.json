@@ -59,7 +59,7 @@
         "WC-FIL-01"
       ],
       "handling_seconds": 120,
-      "handling": "Carts bring wafer sheets and cream from stock and take cut fingers back.",
+      "handling": "Carts bring wafer sheets and cream from stock. Four packers put the cut fingers into crates; a cart takes six crates back to stock once the filled-crate stacks are 80 % full.",
       "start_kg": 50
     },
     "temper": {

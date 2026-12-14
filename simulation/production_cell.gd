@@ -3,6 +3,13 @@ extends RefCounted
 ##
 ## Inputs held in a pipe tank (catalog PIPE_LOCATIONS) are pumped in without carts, and a cell without
 ## an output dock pumps its output into the tank its material is received at.
+##
+## A work center with `crate_kg` and `packers` in its technical data is hand-packed at the outfeed
+## (the filling line): product leaving the line goes into the crates the packers are filling (one
+## open crate each, `packing`), and every full crate onto the filled-crate stacks, which are the
+## output buffer. When the stacks are full the packers fill their open crates and then the line
+## stops. A cart is called once the stacks reach `collect_at` of their capacity (or the order is
+## done) and takes whole crates.
 const Storage = preload("res://simulation/storage.gd")
 const Machine = preload("res://simulation/machine.gd")
 const Standards = preload("res://erp/production_standards.gd")
@@ -30,11 +37,19 @@ var state := "Idle"
 ## Inputs pumped from a pipe tank: material code -> tank location. Filled on the first step.
 var piped := {}
 var _piped_known := false
+## Hand-packed outfeed (see above). `packing` is the product in the packers' open crates.
+var crate_kg := 0.0
+var packers := 0
+var collect_at := 1.0
+var packing := 0.0
 
 
 func _init(operation: Dictionary, recipe: Dictionary, model: Machine = null) -> void:
 	standard = operation.standard.duplicate(true)
 	output = Storage.new(operation.technical.output_kg)
+	crate_kg = float(operation.technical.get("crate_kg", 0.0))
+	packers = int(operation.technical.get("packers", 0))
+	collect_at = float(operation.technical.get("collect_at", 1.0))
 	machine = model if model != null else Machine.new(0.0)
 	for code in recipe.internals:
 		inputs[code] = Storage.new(operation.technical.input_kg)
@@ -91,7 +106,7 @@ func advance(line, order: Dictionary, run: Dictionary) -> void:
 	var rate: float = line.erp.catalog.Standards.kg_per_hour(standard, order.recipe.spec)
 	machine.configured_rate = rate * factor
 	var status := Machine.State.RUNNING if made > EPS or remaining > EPS or inside > EPS else Machine.State.STARVED
-	if output.free_space() <= EPS:
+	if blocked():
 		status = Machine.State.BLOCKED
 	machine.record(made, dt / 3600, status)
 	if made > EPS:
@@ -127,6 +142,8 @@ func _line(line, order: Dictionary, dt: float, factor: float) -> void:
 	var amount := minf(step_limit, minf(standard.internal_kg - inside, order.recipe.target - fed))
 	for code in inputs:
 		amount = minf(amount, inputs[code].quantity / rates[code])
+	if crated() and blocked():
+		amount = 0.0  # The packers have nowhere to put product, so the whole line stands.
 	if amount > EPS:
 		for code in inputs:
 			line.erp.flow(code, inputs[code].remove(amount * rates[code]), "WIP", "", "WIP Used", "Line input")
@@ -136,18 +153,25 @@ func _line(line, order: Dictionary, dt: float, factor: float) -> void:
 		line.erp.flow(order.code, amount, "", "WIP", "WIP Produced", order.stage)
 		line._record_scrap(order, amount, standard.yield_factor)
 		line._start_stage()
-	var exit_room := minf(step_limit, output.free_space())
+	var exit_room := minf(step_limit, packing_room() if crated() else output.free_space())
 	while not cohorts.is_empty() and cohorts[0][0] <= line.erp.now and exit_room > EPS:
 		var ready := minf(cohorts[0][1], exit_room)
 		exit_room -= ready
-		output.apply_transfer(ready, 0)
+		if crated():
+			packing += ready
+		else:
+			output.apply_transfer(ready, 0)
 		inside -= ready
 		produced += ready
 		cohorts[0][1] -= ready
 		line._add_progress(order.stage, ready)
 		if cohorts[0][1] <= EPS:
 			cohorts.pop_front()
-	if inside > EPS:
+	if crated():
+		_stack_crates(order)
+	if crated() and blocked():
+		state = "Stopped: crate stacks full"
+	elif inside > EPS:
 		state = LINE_STATES.get(order.stage, "Running")
 	elif output.free_space() <= EPS:
 		state = "Blocked"
@@ -155,6 +179,46 @@ func _line(line, order: Dictionary, dt: float, factor: float) -> void:
 		state = "Waiting for output cart"
 	else:
 		state = "Waiting for input carts" if piped.size() < inputs.size() else "Waiting for tank supply"
+
+
+## The packers move every full crate onto the stacks while there is room; the last crate of an order
+## goes on part-filled.
+func _stack_crates(order: Dictionary) -> void:
+	while packing + EPS >= crate_kg and output.free_space() + EPS >= crate_kg:
+		var moved := minf(crate_kg, packing)
+		packing = maxf(0.0, packing - moved)
+		output.apply_transfer(moved, 0)
+	if packing <= EPS:
+		packing = 0.0
+	elif inside <= EPS and fed + EPS >= order.recipe.target and output.free_space() + EPS >= packing:
+		output.apply_transfer(packing, 0)
+		packing = 0.0
+
+
+func crated() -> bool:
+	return crate_kg > EPS and packers > 0
+
+
+## Room left in the packers' open crates.
+func packing_room() -> float:
+	return maxf(0.0, packers * crate_kg - packing)
+
+
+## Crates on the filled stacks (a part-filled last crate counts) and the stacks' capacity in crates.
+func crates() -> int:
+	return ceili(output.quantity / crate_kg - 0.001) if crated() else 0
+
+
+func crate_capacity() -> int:
+	return floori(output.capacity / crate_kg + 0.001) if crated() else 0
+
+
+## Nothing more can leave the line: the output buffer is full, or on a hand-packed outfeed the
+## stacks have no room for a crate and every packer's crate is full.
+func blocked() -> bool:
+	if crated():
+		return packing_room() <= EPS and output.free_space() + EPS < crate_kg
+	return output.free_space() <= EPS
 
 
 ## Pumps tank inputs into the cell's input buffers, up to what the order still needs.
@@ -322,7 +386,11 @@ func jobs(line, run: Dictionary, order: Dictionary) -> Array:
 				if standard.model == "packaging":
 					var box: float = order.recipe.spec.box_kg
 					load_limit = floorf(load_limit / box + EPS) * box
-				if load_limit > EPS and (output.quantity + EPS >= load_limit or produced + EPS >= order.recipe.target
+				var due: bool = output.quantity + EPS >= load_limit
+				if crated():
+					# Called at the stacks' trigger level, not at a cart load.
+					due = output.quantity + EPS >= collect_at * output.capacity
+				if load_limit > EPS and (due or (produced + EPS >= order.recipe.target and packing <= EPS)
 						or standard.model == "batch"):
 					result.append(_move(line, cart, cart_type.Site.CELL_OUT, line.layout.port(run.equipment, out_port), "Collect cell output", order.code))
 		if intake == null and standard.model == "batch" and _raw_batch(order):
@@ -377,6 +445,8 @@ func handle(line, run: Dictionary, order: Dictionary, job) -> void:
 			var amount: float = minf(output.quantity, cart.stock.free_space())
 			if standard.model == "packaging":
 				amount = floorf(amount / order.recipe.spec.box_kg + EPS) * order.recipe.spec.box_kg
+			elif crated() and amount + EPS < output.quantity and amount + EPS >= crate_kg:
+				amount = floorf(amount / crate_kg + EPS) * crate_kg
 			cart.stock.apply_transfer(output.remove(amount), 0)
 			cart.material = order.code
 			cart.order_id = order.id
@@ -415,7 +485,7 @@ func handle(line, run: Dictionary, order: Dictionary, job) -> void:
 
 
 func mass() -> float:
-	var total := output.quantity + partial + inside + batch_output
+	var total := output.quantity + partial + inside + batch_output + packing
 	for stock in inputs.values():
 		total += stock.quantity
 	return total
@@ -426,7 +496,7 @@ func wip(order: Dictionary) -> Dictionary:
 	for code in inputs:
 		totals[code] = inputs[code].quantity
 	if standard.model == "line":
-		totals[order.code] = float(totals[order.code]) + inside
+		totals[order.code] = float(totals[order.code]) + inside + packing
 	elif inside + partial > EPS:
 		totals[order.recipe.input] = float(totals.get(order.recipe.input, 0)) + inside + partial
 	return totals
@@ -437,6 +507,7 @@ func snapshot() -> Dictionary:
 	for key in ["partial", "remaining", "batch_output", "produced", "fed", "inside", "cohorts", "batch_count", "handling", "state"]:
 		state_data[key] = get(key)
 	state_data.output = output.quantity
+	state_data.packing = packing
 	state_data.inputs = {}
 	for code in inputs:
 		state_data.inputs[code] = inputs[code].quantity
@@ -448,6 +519,7 @@ func restore(data: Dictionary) -> void:
 	for key in ["partial", "remaining", "batch_output", "produced", "fed", "inside", "cohorts", "batch_count", "handling", "state"]:
 		set(key, data[key])
 	output.quantity = data.output
+	packing = data.get("packing", 0.0)
 	for code in inputs:
 		inputs[code].quantity = data.inputs[code]
 	machine.configured_rate = data.machine[0]

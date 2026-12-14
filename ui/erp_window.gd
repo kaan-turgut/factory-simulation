@@ -1246,7 +1246,8 @@ func _operation_lines(route: Dictionary, progress: Dictionary = {}, show_handlin
 func _technical(technical: Dictionary) -> String:
 	var parts := PackedStringArray()
 	var units := {"rate": "kg/h max", "batch_kg": "kg/batch", "cycle_seconds": "s/cycle",
-		"input_kg": "kg intake", "output_kg": "kg outfeed", "internal_kg": "kg internal", "setup_seconds": "s legacy setup"}
+		"input_kg": "kg intake", "output_kg": "kg outfeed", "internal_kg": "kg internal", "setup_seconds": "s legacy setup",
+		"crate_kg": "kg/crate", "packers": "packers"}
 	for field in units:
 		if technical.has(field):
 			parts.append("%s %s" % [_qty(technical[field]), units[field]])

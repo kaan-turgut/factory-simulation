@@ -16,6 +16,7 @@ func _initialize() -> void:
 	_master_data()
 	_full_chain()
 	_tank_limit()
+	_crate_outfeed()
 	_save_and_resume()
 	_old_saves()
 	print("Wafer line: %d checks, %d failures." % [_checks, _failures])
@@ -114,6 +115,79 @@ func _tank_limit() -> void:
 	var cell: Cell = line.active_cell(&"BatterMixer")
 	_check(cell != null and cell.state == "Waiting for tank space", "The mixer waits for tank space")
 	_check(line.erp.orders[id].delay == "Waiting for tank space", "The order shows why it waits")
+
+
+## The filling line's four packers put cut fingers into 7.5 kg crates. Full crates go onto stacks of
+## 24; a cart is called at 80 % and takes six whole crates; with the stacks full and every packer's
+## crate full the line stops, and it starts again when a cart makes room.
+func _crate_outfeed() -> void:
+	var api := _api()
+	var line: Line = api.line
+	api.handle({"cmd": "create_demand", "args": {"code": "FG-2004", "boxes": 70, "due": 14400.0}})
+	api.handle({"cmd": "run_mrp"})
+	api.handle({"cmd": "convert_all", "args": {}})
+	api.handle({"cmd": "set_auto_release", "args": {"enabled": true}})
+	var cell: Cell = null
+	for step in 4000:
+		api.handle({"cmd": "advance", "args": {"seconds": 10.0}})
+		cell = line.active_cell(&"FillingLine")
+		if cell != null and cell.produced > 20.0:
+			break
+	_check(cell != null and cell.crated() and cell.crate_capacity() == 24 and cell.packers == 4 and is_equal_approx(cell.crate_kg, 7.5),
+		"The filling line packs into 7.5 kg crates with four packers and room for 24 filled crates")
+	if cell == null:
+		return
+	# No cart comes while the stacks are below 80 %: let them fill completely.
+	cell.collect_at = 2.0
+	var stopped := false
+	for step in 600:
+		api.handle({"cmd": "advance", "args": {"seconds": 10.0}})
+		if cell.blocked():
+			stopped = true
+			break
+	_check(stopped and cell.crates() == 24 and is_equal_approx(cell.packing, 30.0), "With 24 crates stacked the packers fill their own crates, then the line stops (%d crates, %.1f kg open)" % [cell.crates(), cell.packing])
+	_check(cell.state == "Stopped: crate stacks full" and cell.machine.state == cell.Machine.State.BLOCKED, "The line reports why it stopped")
+	var fed := cell.fed
+	api.handle({"cmd": "advance", "args": {"seconds": 300.0}})
+	_check(is_equal_approx(cell.fed, fed), "Nothing enters a stopped line")
+	cell.collect_at = 0.8
+	var run: Dictionary = {}
+	var target := 0.0
+	for id in line.runs:
+		if line.runs[id].get("cell") == cell:
+			run = line.runs[id]
+			target = line.erp.orders[id].recipe.target
+	var calls: Array = []
+	var loads: Array = []
+	var biggest := 0.0
+	var open_max := 0.0
+	var cart = null
+	var counted := false
+	for step in 4000:
+		api.handle({"cmd": "advance", "args": {"seconds": 10.0}})
+		if line.active_cell(&"FillingLine") != cell:
+			break
+		if run.outbound != cart:
+			cart = run.outbound
+			counted = false
+			if cart != null:
+				calls.append([cell.output.quantity, cell.produced + 0.01 >= target])
+		if cart != null and not counted and cart.stock.quantity > 0.0:
+			counted = true
+			loads.append(cart.stock.quantity)
+		biggest = maxf(biggest, cell.output.quantity)
+		open_max = maxf(open_max, cell.packing)
+	var regular := calls.filter(func(row: Array) -> bool: return not row[1])
+	_check(regular.size() >= 3 and regular.all(func(row: Array) -> bool: return row[0] + 0.01 >= 144.0),
+		"A cart is called only once the stacks reach 80 %% (%s)" % str(regular.slice(0, 4)))
+	_check(loads.size() >= 3 and loads.slice(0, regular.size()).all(func(kg: float) -> bool: return is_equal_approx(kg, 45.0)),
+		"Each cart takes six whole crates (%s)" % str(loads.slice(0, 5)))
+	_check(biggest <= 180.0 + 0.01 and open_max <= 45.0 + 0.01, "The stacks never exceed 24 crates nor the open crates six")
+	for step in 1500:
+		if _open(line) == 0:
+			break
+		api.handle({"cmd": "advance", "args": {"seconds": 60.0}})
+	_check(_open(line) == 0, "The order chain still completes (%d open)" % _open(line))
 
 
 ## Saving halfway and continuing ends exactly where the uninterrupted run ends.

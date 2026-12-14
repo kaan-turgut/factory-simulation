@@ -73,7 +73,7 @@
       ],
       "doors": [
         [
-          50.0,
+          42.0,
           2.6
         ],
         [
@@ -529,11 +529,11 @@
       "id": "FillingLine",
       "kind": "machine",
       "cell": [
-        52,
+        45,
         48
       ],
       "size": [
-        22,
+        29,
         4
       ],
       "height": 2.6,
@@ -548,12 +548,12 @@
       "movable": true,
       "ports": {
         "input_dock": [
-          -9.6,
+          -13.1,
           0,
           -4.2
         ],
         "output_dock": [
-          9.6,
+          13.1,
           0,
           -4.2
         ]
@@ -631,8 +631,8 @@
       "id": "CreamMixer",
       "kind": "machine",
       "cell": [
-        42,
-        47
+        114,
+        58
       ],
       "size": [
         5,
@@ -640,7 +640,7 @@
       ],
       "height": 3.3,
       "elevation": 0,
-      "turns": 2,
+      "turns": 0,
       "clearance": [
         1,
         1,
