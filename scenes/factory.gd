@@ -20,6 +20,9 @@ const AgentLink = preload("res://agent/agent_link.gd")
 ## The factory always runs with ChocoERP; the sandbox without it was removed with the old wafer line.
 var erp_enabled := true
 @export var resume_saved := true
+## Layout editing (Build Mode and the inspector's Place button) is inactive for now. The code and its
+## tests are kept; tick this on the Factory scene root to bring it back.
+@export var layout_editing := false
 
 var terminal: ERPWindow
 
@@ -91,7 +94,7 @@ func _ready() -> void:
 		return
 	editor = Editor.new(line)
 	var layout_note := ""
-	if erp_enabled and (not _instance_id.is_empty() or fresh) and FileAccess.file_exists(Editor.PATH):
+	if layout_editing and erp_enabled and (not _instance_id.is_empty() or fresh) and FileAccess.file_exists(Editor.PATH):
 		layout_note = editor.load_layout(Editor.PATH, true)
 	_rebuild_world()
 	if erp_enabled:
@@ -116,6 +119,7 @@ func _ready() -> void:
 			if opening_new:
 				_save_instance()
 	hud.enable_erp(erp_enabled)
+	hud.enable_layout_editing(layout_editing)
 	camera.floor_clicked.connect(_pick)
 	hud.selection_requested.connect(_select)
 	hud.menu_requested.connect(_confirm_start_menu)
@@ -304,6 +308,8 @@ func _toggle_build() -> void:
 
 
 func _set_build_mode(enabled: bool) -> void:
+	if enabled and not layout_editing:
+		return
 	if enabled and _agent_link != null:
 		hud.set_hint(_agent_clock_hint())
 		return
@@ -407,6 +413,8 @@ func _rotate_placement(delta: int) -> void:
 
 
 func _begin_placement() -> bool:
+	if not layout_editing:
+		return false
 	var item := line.layout.definition(_selected)
 	if item == null or not item.movable:
 		return false
@@ -553,7 +561,7 @@ func _update_selection_grid() -> void:
 		var caption := "(%d, %d)   ·   %d × %d cells   ·   Y %.1f m   ·   %d°" % [
 			item.cell.x, item.cell.y, footprint.size.x, footprint.size.y, item.elevation, item.turns * 90]
 		var notes := "%s · %s · %.2f m high" % [item.id, item.kind, item.height]
-		hud.inspector.set_layout_info(caption, notes, item.movable,
+		hud.inspector.set_layout_info(caption, notes, item.movable and layout_editing,
 			line.layout_edit_problem(line.layout.group_for(item.id)).is_empty(), _placing)
 		if not _placing:
 			grid_view.selection(footprint, item.required_area(), item.elevation)

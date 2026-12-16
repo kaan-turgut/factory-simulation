@@ -67,6 +67,11 @@ func enable_erp(enabled: bool) -> void:
 	_laptop.visible = enabled
 
 
+## Build Mode is inactive unless the factory scene turns layout editing on.
+func enable_layout_editing(enabled: bool) -> void:
+	_build_button.visible = enabled
+
+
 func refresh(line: Line) -> void:
 	var seconds := line.elapsed_seconds()
 	_values[CLOCK].text = Clock.time_text(seconds)
@@ -296,6 +301,7 @@ func _build_controls() -> void:
 	_spacer(controls)
 	_build_button = _button(controls, "Build Mode", func() -> void: build_requested.emit())
 	_build_button.toggle_mode = true
+	_build_button.hide()
 	_build_button.tooltip_text = "Edit factory layout (B)"
 	_grid_button = _button(controls, "Grid", func() -> void: grid_requested.emit(_grid_button.button_pressed))
 	_grid_button.toggle_mode = true

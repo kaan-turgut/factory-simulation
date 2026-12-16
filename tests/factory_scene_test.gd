@@ -16,6 +16,15 @@ func _initialize() -> void:
 func _run() -> void:
 	_factory = SCENE.instantiate()
 	root.add_child(_factory)
+	# Inactive by default: no button, no shortcut, no Place in the inspector.
+	_key(KEY_B)
+	_check(not _factory._build_mode and not _factory.hud._build_button.visible, "Build Mode is inactive by default")
+	_factory._select(&"BatterMixer")
+	_check(_factory.hud.inspector.visible and not _factory.hud.inspector._place.visible, "The inspector offers no Place button")
+	_factory._toggle_placement()
+	_check(not _factory._placing, "Placement cannot start while layout editing is inactive")
+	_factory._select(&"")
+	_factory.layout_editing = true
 	_factory.set_process(false)
 	await process_frame
 	await process_frame

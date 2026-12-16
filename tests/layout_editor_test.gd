@@ -115,6 +115,8 @@ func _transactions_and_production() -> void:
 func _mouse_workflow() -> void:
 	_factory = Scene.instantiate()
 	_factory.resume_saved = false
+	_check(not _factory.layout_editing, "Layout editing is inactive by default")
+	_factory.layout_editing = true
 	root.add_child(_factory)
 	await process_frame
 	_factory.line.set_playing(true)

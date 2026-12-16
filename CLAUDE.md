@@ -118,6 +118,9 @@ Read `AGENTS.md` first: it holds the project rules (deterministic fixed-step sim
 - Saves are version 11 only; anything else returns `Save.OUTDATED` and the scene starts a fresh unsaved run without touching the file. No migrations.
 - Run `tests/wafer_line_test.gd` after touching wafer master data, tanks, the line model or saves. `tools/dev/wafer_run.gd` runs a demand chain headless and prints every order; `tools/dev/shot.gd -- <dir> run <seconds>` plays a chain before taking screenshots.
 
+## Layout editing is inactive (Dec 2026, owner's decision)
+- Build Mode (button, B key) and the inspector's Place button are switched off by `layout_editing := false` in `scenes/factory.gd`; a saved `user://factory_layout.json` is not read at startup either. The code (`layout/layout_editor.gd`, `ui/build_panel.gd`) and its tests are kept: the tests turn the flag on. Don't delete the code, and don't mention the feature in README while it is inactive.
+
 ## Things to know
 - `simulation/production_line.gd` (~1,150 lines) runs explicit stages only: every stage is a `production_cell` except Packer 01's Packaging WIP path. Floor jobs are the `JobKind` enum.
 - The simulation is deterministic apart from seeded, optional late supplier deliveries (below); no breakdowns or random cycle times yet. The owner plans to use it for experiments, so any randomness must be seeded and optional.

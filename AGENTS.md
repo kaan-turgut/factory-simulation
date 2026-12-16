@@ -71,6 +71,7 @@ The goal is to combine realistic industrial production behavior with an accessib
 - Run the alternative routing integration test when changing dispatch, transport, eligibility, or save migration. Run the production standards suite for changes to rate models, expanded cells, or their save data.
 
 ## Layout Editing
+- Layout editing is inactive (`layout_editing` in `scenes/factory.gd` is off). Keep its code and tests working, and keep it out of README.
 - Validate the entire proposed plan before confirming moves, including linked equipment, clearances, and all logistics approaches.
 - Apply edits only while production and transport are idle. Resolve future tasks against the current ports and keep order and work center IDs stable.
 - Keep standalone layout files limited to placements. Run the layout editor test when changing drag input, layout validation, persistence, or navigation after a move.

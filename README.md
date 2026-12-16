@@ -38,30 +38,13 @@ Zoom in on the wafer room to see the baking lines' burners glow and their sheet 
 | Esc while ERP is open | Return to the factory |
 | Grid button or G | Show or hide the 1 m grid |
 | Sound button or M, volume slider | Machine sounds on or off, and their volume (saved in `user://audio.cfg`) |
-| Build Mode or B | Pause and open or close the layout editor |
-| Left drag in Build Mode | Move equipment and release to place |
-| R / Shift+R in Build Mode | Rotate clockwise / counterclockwise by 90° |
-| Cmd+Z / Cmd+Shift+Z | Undo / redo a layout change on macOS. Use Ctrl on other systems. |
-| Esc or × | Cancel placement or close the inspector |
+| Esc or × | Close the inspector |
 
 Use an inspector slider, or type a number and press **Enter**. The factory starts with nine floor workers. Crew and cart counts change as soon as no order is running, or at once if the line is idle. Product packaging comes from the order's frozen specification.
 
 ## Using the factory grid
 
 Hover over the floor to read the cell's X and Z coordinates. Select an object to see its occupied area. For fixed equipment, the solid outline marks the footprint and the dashed outline marks any additional operating clearance.
-
-### Build Mode
-
-1. Click **Build Mode** or press **B**. This pauses the simulation and shows the grid, occupied footprints, and reserved aisles.
-2. Select and drag a station. Release on a green preview to place it. A red preview explains what blocks placement. You can also click **Move** and then click a destination. **R** rotates clockwise, **Shift+R** rotates counterclockwise, and **Esc** cancels the preview.
-3. Use **Undo** or **Redo** to revisit the last 32 confirmed edits. Click **Save Layout** to reuse the arrangement. **Load Layout** reads that file, and **Default** restores the master-data positions.
-4. Exit with **B**, then press **Play** to resume.
-
-The editor waits for active production and transport jobs to finish. An occupied finished-goods warehouse can move after dispatch. Packaging, Packaging WIP, and palletizing move together to retain their connections. The raw-material and semi-finished stores and the parking bays are fixed.
-
-Equipment can move along both floor axes. Workers, tray carts, and the material handler can take short detours from their main aisles to reach docks. Equipment stays inside its room: a footprint may not cross a room wall or stand in the main hall. On the default floor plan the east end of the wafer room's rear row (from **X 113**) is free.
-
-**Save Layout** writes only IDs, grid cells, and orientations to `user://factory_layout.json`. On macOS this is `~/Library/Application Support/Godot/app_userdata/Chicoletti Van Miller/factory_layout.json`. A new simulation instance uses the saved layout if it validates. A saved instance keeps its own placements unless there is a newer saved layout and the instance is safe to edit. Otherwise **Load Layout** can apply it once production is idle. The ERP **Save** button also includes the current placements in the operational save.
 
 ### Defining a floor plan
 
@@ -317,7 +300,7 @@ python3 agent/mcp_bridge.py --connect 8765
 
 In Claude Code, change the `chicoletti-van-miller` entry in `.mcp.json` to `"args": ["agent/mcp_bridge.py", "--connect", "8765"]`, start the game first, then start the agent. The agent then plans the simulation you are looking at, and the ERP terminal shows its orders as it creates them.
 
-- The game plays at 5× from the moment the link opens. Play, Pause, the speed buttons, Space, the ERP's pause button and Build Mode (which pauses) are disabled. You can still move the camera, inspect machines and open ERP. Your own ERP actions change the same simulation the agents are running.
+- The game plays at 5× from the moment the link opens. Play, Pause, the speed buttons, Space and the ERP's pause button are disabled. You can still move the camera, inspect machines and open ERP. Your own ERP actions change the same simulation the agents are running.
 - Without `--scenario`, the game starts the default fresh run.
 - With an agent port open, the game skips the opening page and runs an unsaved simulation, and closing the window saves nothing, so an agent never overwrites your instances. To keep its run, the agent calls `save_instance` with a name; the run then appears on the opening page, ready to continue.
 
