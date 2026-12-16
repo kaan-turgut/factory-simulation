@@ -305,8 +305,9 @@ func _resources() -> void:
 	_check(queued and c.started >= a.completed, "An actual overrun holds the next released order")
 	_check(is_equal_approx(line.cell_machines[&"BakingLine01"].total_output, 65.5) and is_equal_approx(line.cell_machines[&"BakingLine02"].total_output, 25.0),
 		"Each line bakes exactly its orders")
-	book.catalog.scheduling.work_center_calendars["WC-WBL-02"] = [[0, 900]]
-	_check(not Schedule.in_calendar(book.catalog, "WC-WBL-02", 800, 950)
+	# Calendar windows are wall-clock times: 08:00–08:15 is the first quarter hour of a run.
+	book.catalog.scheduling.work_center_calendars["WC-WBL-02"] = [[28800, 29700]]
+	_check(Schedule.in_calendar(book.catalog, "WC-WBL-02", 0, 900) and not Schedule.in_calendar(book.catalog, "WC-WBL-02", 800, 950)
 		and Schedule.next_slot(book, "WC-WBL-02", 800, 150) == Schedule.DAY, "Calendar advances an operation to the next usable window")
 
 

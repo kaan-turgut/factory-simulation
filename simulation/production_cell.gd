@@ -5,11 +5,11 @@ extends RefCounted
 ## an output dock pumps its output into the tank its material is received at.
 ##
 ## A work center with `crate_kg` and `packers` in its technical data is hand-packed at the outfeed
-## (the filling line): product leaving the line goes into the crates the packers are filling (one
-## open crate each, `packing`), and every full crate onto the filled-crate stacks, which are the
-## output buffer. When the stacks are full the packers fill their open crates and then the line
-## stops. A cart is called once the stacks reach `collect_at` of their capacity (or the order is
-## done) and takes whole crates.
+## (the filling line's crates, the coating lines' pans: `container`): product leaving the line goes
+## into the crates the packers are filling (one open crate each, `packing`), and every full crate onto
+## the filled-crate stacks, which are the output buffer. When the stacks are full the packers fill
+## their open crates and then the line stops. A cart is called once the stacks reach `collect_at` of
+## their capacity (or the order is done) and takes whole crates.
 const Storage = preload("res://simulation/storage.gd")
 const Machine = preload("res://simulation/machine.gd")
 const Standards = preload("res://erp/production_standards.gd")
@@ -42,6 +42,8 @@ var crate_kg := 0.0
 var packers := 0
 var collect_at := 1.0
 var packing := 0.0
+## What the packers fill: "crate" or "pan" (wording only).
+var container := "crate"
 
 
 func _init(operation: Dictionary, recipe: Dictionary, model: Machine = null) -> void:
@@ -50,6 +52,7 @@ func _init(operation: Dictionary, recipe: Dictionary, model: Machine = null) -> 
 	crate_kg = float(operation.technical.get("crate_kg", 0.0))
 	packers = int(operation.technical.get("packers", 0))
 	collect_at = float(operation.technical.get("collect_at", 1.0))
+	container = str(operation.technical.get("container", "crate"))
 	machine = model if model != null else Machine.new(0.0)
 	for code in recipe.internals:
 		inputs[code] = Storage.new(operation.technical.input_kg)
@@ -170,7 +173,7 @@ func _line(line, order: Dictionary, dt: float, factor: float) -> void:
 	if crated():
 		_stack_crates(order)
 	if crated() and blocked():
-		state = "Stopped: crate stacks full"
+		state = "Stopped: crate stacks full" if container == "crate" else "Stopped: pan trolleys full"
 	elif inside > EPS:
 		state = LINE_STATES.get(order.stage, "Running")
 	elif output.free_space() <= EPS:

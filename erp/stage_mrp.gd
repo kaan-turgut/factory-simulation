@@ -8,6 +8,7 @@ extends RefCounted
 ## planning settings. Exception messages flag supply that should move, shrink or be cancelled.
 
 const Scheduling = preload("res://erp/scheduling.gd")
+const Clock = preload("res://erp/clock.gd")
 const EPS := 0.000001
 const RESCHEDULE_TOLERANCE := 1800.0
 const RECEIPT_KINDS := ["Open PO", "Scheduled order", "Production proposal", "Purchase proposal",
@@ -653,8 +654,7 @@ static func _span(seconds: float) -> String:
 
 
 static func _clock(seconds: float) -> String:
-	var total := int(maxf(0.0, seconds))
-	return "day %d %02d:%02d" % [total / 86400 + 1, (total % 86400) / 3600, (total % 3600) / 60]
+	return "day %d %s" % [Clock.day(maxf(0.0, seconds)), Clock.time_text(seconds, false)]
 
 
 static func convert(book, item: Dictionary, edits: Dictionary) -> Dictionary:

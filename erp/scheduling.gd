@@ -2,6 +2,7 @@ extends RefCounted
 ## Finite scheduling and immediate-BOM orders. Physical stock remains in the ERP ledger.
 const EPS := 0.000001
 const DAY := 86400.0
+const Clock = preload("res://erp/clock.gd")
 const MAX_DAYS := 366
 
 
@@ -180,8 +181,9 @@ static func calendar(catalog, center: String) -> Array:
 	return catalog.scheduling.work_center_calendars.get(center, catalog.scheduling.calendar)
 
 
+## Calendar windows are wall-clock times of day, so days start at midnight (see clock.gd).
 static func in_calendar(catalog, center: String, start: float, finish: float) -> bool:
-	var day := floorf(start / DAY) * DAY
+	var day := Clock.midnight(start)
 	for window in calendar(catalog, center):
 		if start >= day + window[0] and finish <= day + window[1] + EPS:
 			return true
@@ -208,7 +210,7 @@ static func next_slot(book, center: String, start: float, seconds: float, ignore
 	var candidate := maxf(0.0, start)
 	for attempt in range(occupied.size() + MAX_DAYS + 1):
 		if not in_calendar(book.catalog, center, candidate, candidate + seconds):
-			var day := floorf(candidate / DAY) * DAY
+			var day := Clock.midnight(candidate)
 			var found := false
 			for window in calendar(book.catalog, center):
 				var opening := maxf(candidate, day + window[0])

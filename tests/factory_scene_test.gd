@@ -124,13 +124,22 @@ func _run() -> void:
 	_check(not line.playing and line.elapsed_ticks == tick, "Pause freezes the live line")
 	var daylight = _factory.floor_view.daylight
 	var hall = _factory.floor_view._hall
-	_check(daylight != null and is_equal_approx(daylight.hour_at(0.0), 6.0)
-		and is_equal_approx(daylight.hour_at(18.0 * 3600.0), 0.0), "Simulation time 0 is 06:00")
+	_check(daylight != null and is_equal_approx(daylight.hour_at(0.0), 8.0)
+		and is_equal_approx(daylight.hour_at(16.0 * 3600.0), 0.0), "Simulation time 0 is 08:00")
+	_check(line.erp.date(0.0) == "D1 08:00:00" and line.erp.date(16.0 * 3600.0 - 1.0) == "D1 23:59:59"
+		and line.erp.date(16.0 * 3600.0) == "D2 00:00:00", "Dates read wall-clock time from 08:00 on day 1")
+	var clock = line.erp.Clock
+	_check(clock.parse("D1 10:30", 0.0) == 9000.0 and clock.parse("d2 00:00", 0.0) == 57600.0 and clock.parse("09:00", 7200.0) == 86400.0 + 3600.0
+		and clock.parse("12", 0.0) == 720.0 and is_nan(clock.parse("D1 07:00", 0.0)) and is_nan(clock.parse("25:00", 0.0))
+		and clock.short_text(9000.0) == "D1 10:30", "Form times read as D1 10:30, 10:30 (next one) or minutes since the start")
+	var shown: String = _factory.hud._values[&"Clock"].text
+	_check(shown == line.erp.Clock.time_text(line.elapsed_seconds()),
+		"The HUD clock shows the time of day (%s)" % shown)
 	var sun_pose: Vector3 = hall.sun.rotation
 	var lamps: float = hall.lamp_light.light_energy
 	_factory._process(1.0)
 	_check(hall.sun.rotation == sun_pose, "Daylight holds while paused")
-	daylight.update(18.0 * 3600.0)
+	daylight.update(16.0 * 3600.0)
 	_check(hall.lamp_light.visible and hall.sun.light_energy < 0.2 and not hall.sun.shadow_enabled
 		and hall.atmosphere.ambient_light_energy < 0.2, "Midnight dims the sun and lights the hall lamps")
 	daylight.update(line.elapsed_seconds())

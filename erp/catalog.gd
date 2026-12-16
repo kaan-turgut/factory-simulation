@@ -219,8 +219,9 @@ func _validate() -> String:
 		if item.technical.has("crate_kg") or item.technical.has("packers"):
 			if not Master.number(item.technical.get("crate_kg"), 0.1, 100.0) or not Master.number(item.technical.get("packers"), 1, 20, true) \
 					or not Master.number(item.technical.get("collect_at", 1.0), 0.1, 1.0) \
-					or float(item.technical.get("output_kg", 0.0)) + 0.001 < float(item.technical.crate_kg):
-				return "work_centers.json [%s].technical: invalid hand-packed outfeed (crate_kg, packers, collect_at)." % id
+					or float(item.technical.get("output_kg", 0.0)) + 0.001 < float(item.technical.crate_kg) \
+					or not str(item.technical.get("container", "crate")) in ["crate", "pan"]:
+				return "work_centers.json [%s].technical: invalid hand-packed outfeed (crate_kg, packers, collect_at, container)." % id
 		equipment[item.equipment] = true
 		for field in PARAMETERS[item.operation]:
 			var bounds: Array = PARAMETERS[item.operation][field]

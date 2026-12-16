@@ -7,6 +7,7 @@ signal feedback(message: String)
 
 const Scheduling = preload("res://erp/scheduling.gd")
 const Book = preload("res://erp/operations.gd")
+const Clock = preload("res://erp/clock.gd")
 const LABEL_WIDTH := 160.0
 const HEADER := 32.0
 const ROW := 48.0
@@ -189,7 +190,7 @@ func _matches(order: Dictionary, state: String) -> bool:
 	var date := _date.text.strip_edges().replace("–", "-")
 	var first := date.get_slice("-", 0).to_int()
 	var last := date.get_slice("-", 1).to_int() if "-" in date else first
-	if first > 0 and (order.finish < (first - 1) * Scheduling.DAY or order.start >= last * Scheduling.DAY):
+	if first > 0 and (order.finish < Clock.day_start(first) or order.start >= Clock.day_start(last + 1)):
 		return false
 	var filter := _status.get_item_text(_status.selected)
 	return _status.selected == 0 or filter == state or (filter == "Planned" and order.status == "Created") 		or (filter == "Completed" and state == "Closed")

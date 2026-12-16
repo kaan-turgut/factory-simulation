@@ -93,7 +93,7 @@
         "WC-COL-02"
       ],
       "handling_seconds": 120,
-      "handling": "Carts bring fingers from stock and take cooled coated wafers back. Coating is pumped from the kitchen.",
+      "handling": "Carts bring fingers from stock. Coating is pumped from the kitchen. Four packers lay the coated wafers in pans on rack trolleys; a cart takes six pans back to stock once the trolleys are 80 % full.",
       "start_kg": 50
     },
     "pack": {

@@ -16,6 +16,7 @@ const Line = preload("res://simulation/production_line.gd")
 const Plan = preload("res://erp/mrp.gd")
 const Save = preload("res://erp/save_game.gd")
 const Schedule = preload("res://erp/scheduling.gd")
+const Clock = preload("res://erp/clock.gd")
 const Monitor = preload("res://agent/work_center_monitor.gd")
 const Instances = preload("res://erp/instances.gd")
 
@@ -145,6 +146,7 @@ func handle(request: Dictionary) -> Dictionary:
 	if not response.has("ok"):
 		response.ok = String(response.get("error", "")).is_empty()
 	response.now = _t(line.erp.now) if line != null and line.erp != null else 0.0
+	response.time_of_day = Clock.text(response.now)
 	return response
 
 
@@ -182,7 +184,7 @@ func _cmd_describe(_args: Dictionary) -> Dictionary:
 		listed = COMMANDS.duplicate()
 		for command in CLOCK_COMMANDS:
 			listed.erase(command)
-	return {"commands": listed, "units": "Time in simulated seconds from the simulation start. FG quantities in boxes, others in kg or each.",
+	return {"commands": listed, "units": "Time in simulated seconds from the simulation start, which is 08:00 on day 1 (every reply's `time_of_day` gives the wall-clock time, e.g. D1 08:00:00). FG quantities in boxes, others in kg or each.",
 		"scenario": scenario.get("name", "default"), "clock": _clock_info()}
 
 

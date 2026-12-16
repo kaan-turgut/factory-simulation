@@ -6,6 +6,7 @@ const Palette = preload("res://ui/status_colors.gd")
 const Style = preload("res://ui/hud_style.gd")
 const Inspector = preload("res://ui/station_inspector.gd")
 const MachineAudio = preload("res://world/machine_audio.gd")
+const Clock = preload("res://erp/clock.gd")
 const CLOCK := &"Clock"
 
 signal play_requested
@@ -67,9 +68,9 @@ func enable_erp(enabled: bool) -> void:
 
 
 func refresh(line: Line) -> void:
-	var seconds := int(line.elapsed_seconds())
-	_values[CLOCK].text = "%02d:%02d:%02d" % [floori(seconds / 3600.0),
-		floori(seconds / 60.0) % 60, seconds % 60]
+	var seconds := line.elapsed_seconds()
+	_values[CLOCK].text = Clock.time_text(seconds)
+	_details[CLOCK].text = "Day %d" % Clock.day(seconds)
 	_mode.text = "●  LIVE" if line.playing else "●  PAUSED"
 	_mode.modulate = Style.ACCENT if line.playing else Palette.BLOCKED
 	_crew_status.text = "%d / %d floor crew busy   ·   %d queued    " % [
@@ -187,7 +188,7 @@ func _build_overview() -> void:
 
 	var cards := _row(8)
 	overview.add_child(cards)
-	_card(cards, CLOCK, "SIM TIME", "hh : mm : ss", Style.ACCENT)
+	_card(cards, CLOCK, "TIME OF DAY", "Day 1", Style.ACCENT)
 	_card(cards, &"BatterMixer", "01  BATTER", "", Palette.SFG, true)
 	_card(cards, &"BakingLine01", "02  BAKING", "", Palette.SFG)
 	_card(cards, &"FillingLine", "03  FILLING", "", Palette.FG)

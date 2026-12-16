@@ -2,6 +2,7 @@ extends RefCounted
 ## Stock ledger, documents and line execution policy. Physical WIP and FG remain in the line.
 
 const Scheduling = preload("res://erp/scheduling.gd")
+const Clock = preload("res://erp/clock.gd")
 const Catalog = preload("res://erp/catalog.gd")
 const Operator = preload("res://simulation/operator.gd")
 const Storage = preload("res://simulation/storage.gd")
@@ -637,7 +638,7 @@ func sample_kpis(line, seconds: float) -> void:
 
 
 func today_kg() -> float:
-	return float(day_output.get(floori(now / 86400.0), 0.0))
+	return float(day_output.get(Clock.day(now) - 1, 0.0))
 
 
 func can_pack(pallet_needed: bool) -> bool:
@@ -680,7 +681,7 @@ func receive_pallet(pallet) -> void:
 		"%d cartons received on %s" % [pallet.boxes, pallet.id])
 	order.received += pallet.boxes
 	order.received_kg += pallet.mass
-	var day := floori(now / 86400.0)
+	var day := Clock.day(now) - 1
 	day_output[day] = float(day_output.get(day, 0.0)) + pallet.mass
 	if order.received == order.boxes:
 		_release_remainder(order)
@@ -834,7 +835,6 @@ func _supply_request(order: Dictionary) -> Dictionary:
 	return {} if items.is_empty() else {"source": "RM-WH", "target": location, "items": items, "order": order.id}
 
 
+## Wall-clock date of a simulation time: "D1 08:00:00" (runs start on day 1 at 08:00; see clock.gd).
 static func date(seconds: float) -> String:
-	var t := maxi(0, floori(seconds))
-	return "D%d %02d:%02d:%02d" % [1 + floori(t / 86400.0), floori(t / 3600.0) % 24,
-		floori(t / 60.0) % 60, t % 60]
+	return Clock.text(seconds)

@@ -1,0 +1,45 @@
+ss_1: The message window is large enough but the complete text does not show because it is
+forced to fit the first line.
+
+ss_2: Even though the material flow is towards the left of the screenshot, the wafers on the right hand side are increasing by time. Furthermore, those seem to be uncoated wafers, which means they should not be the outputs. I am not sure if those are the inputs or the outputs but there is a confusin situation.
+
+---------------------------------------------------------------------------
+RESOLUTION (Dec 14, 2026)
+
+ss_1 - confirmation text cut off
+Problem: every ERP yes/no question ("Convert the 7 planned orders...?", "Cancel X and
+release its reservation?", "Convert selected proposal to a document?") goes through the
+helper _form() in ui/erp_window.gd. That helper put the question into the dialog's
+window *title*. A window title is always a single line, so Godot cut it off with "..."
+and the body of the dialog stayed empty, however big the window was.
+Fix: when a form has no input fields (i.e. it is a question), the title bar now just says
+"Please confirm" and the full question is shown in the dialog body as a word-wrapped
+label, 440 px wide. Forms with input fields keep their short titles as before.
+
+ss_2 - growing uncoated wafers at the start of the coating line
+Problem: the sheets you saw on the right are at the enrober's *infeed*, so they are the
+right place for inputs, but they were driven by the wrong number. factory_floor.gd
+(_refresh_cells) fills every station's stock slots from the cell's OUTPUT buffer. For
+most machines the slots are an outfeed table, so that is right; but on the coating lines
+the only slots are the uncoated sheets at the infeed. So whenever coated product waited
+at the end of the line for its cart, uncoated wafers piled up at the start of the line,
+which looked like flow in the wrong direction. The coated output was not shown anywhere.
+Fix:
+ - The infeed sheets now show the line's carted input buffer (the cut, cream-filled
+   wafers delivered by cart and waiting to be enrobed). They fill when a cart unloads
+   and empty as the enrober takes them in. Tempered chocolate is piped from the tank,
+   so it is left out.
+ - A new stainless outfeed table at the exit of the cooling tunnel (the tunnel is
+   1.6 m shorter to make room; world/wafer_models.gd) carries coated bars in the
+   order's chocolate colour. They fill from the output buffer, so coated product
+   waiting for the output cart now shows at the end of the line, after the tunnel.
+ - Feeding the enrober can leave a rounding leftover of a few billionths of a kg in the
+   input buffer; that is treated as empty so a lone flat sheet does not linger.
+ Flow on screen is now: cut wafers at infeed -> enrober -> cooling tunnel -> coated
+ bars on the outfeed table.
+Checked: rendered the game, ran a wafer order chain and photographed Coating Line 01.
+While enrobing, one sheet waited at the infeed (12 kg in the input buffer); once the
+batch was through, the infeed was empty and 3 of 6 coated bars stood on the outfeed table
+(30 of 60 kg output waiting for its cart). The ERP "Convert all shown" dialog was also
+rendered and shows the whole question. Tests passed: product_standards, wafer_line,
+factory_scene, erp_scene, floor_plan.

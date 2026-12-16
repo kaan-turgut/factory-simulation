@@ -214,9 +214,13 @@
     "coatings": [],
     "technical": {
       "input_kg": 100,
-      "output_kg": 60,
+      "output_kg": 120,
       "internal_kg": 100,
-      "rate": 500
+      "rate": 500,
+      "crate_kg": 7.5,
+      "packers": 4,
+      "collect_at": 0.8,
+      "container": "pan"
     },
     "available": true,
     "supply_location": "",
@@ -252,9 +256,13 @@
     ],
     "technical": {
       "input_kg": 80,
-      "output_kg": 60,
+      "output_kg": 120,
       "internal_kg": 80,
-      "rate": 400
+      "rate": 400,
+      "crate_kg": 7.5,
+      "packers": 4,
+      "collect_at": 0.8,
+      "container": "pan"
     },
     "available": true,
     "supply_location": "",

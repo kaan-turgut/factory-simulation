@@ -17,6 +17,7 @@ func _initialize() -> void:
 	_full_chain()
 	_tank_limit()
 	_crate_outfeed()
+	_pan_outfeed()
 	_save_and_resume()
 	_old_saves()
 	print("Wafer line: %d checks, %d failures." % [_checks, _failures])
@@ -182,12 +183,73 @@ func _crate_outfeed() -> void:
 		"A cart is called only once the stacks reach 80 %% (%s)" % str(regular.slice(0, 4)))
 	_check(loads.size() >= 3 and loads.slice(0, regular.size()).all(func(kg: float) -> bool: return is_equal_approx(kg, 45.0)),
 		"Each cart takes six whole crates (%s)" % str(loads.slice(0, 5)))
-	_check(biggest <= 180.0 + 0.01 and open_max <= 45.0 + 0.01, "The stacks never exceed 24 crates nor the open crates six")
+	_check(biggest <= 180.0 + 0.01 and open_max <= 30.0 + 0.01, "The stacks never exceed 24 crates nor the open crates four")
 	for step in 1500:
 		if _open(line) == 0:
 			break
 		api.handle({"cmd": "advance", "args": {"seconds": 60.0}})
 	_check(_open(line) == 0, "The order chain still completes (%d open)" % _open(line))
+
+
+## The coating lines pack the same way: four packers lay the bars in 7.5 kg pans, which go into two
+## rack trolleys of eight; the line stops when both are full and calls a cart at 13 pans.
+func _pan_outfeed() -> void:
+	var api := _api()
+	var line: Line = api.line
+	for id: StringName in [&"CoatingLine01", &"CoatingLine02"]:
+		var center: Dictionary = line.erp.catalog.center_at(id)
+		_check(center.get("technical", {}).get("container") == "pan" and int(center.technical.get("packers", 0)) == 4,
+			"%s has four packers filling pans" % id)
+	api.handle({"cmd": "create_demand", "args": {"code": "FG-1001", "boxes": 40, "due": 14400.0}})
+	api.handle({"cmd": "run_mrp"})
+	api.handle({"cmd": "convert_all", "args": {}})
+	api.handle({"cmd": "set_auto_release", "args": {"enabled": true}})
+	var cell: Cell = null
+	var equipment := &""
+	for step in 4000:
+		api.handle({"cmd": "advance", "args": {"seconds": 10.0}})
+		for id: StringName in [&"CoatingLine01", &"CoatingLine02"]:
+			var active := line.active_cell(id)
+			if active != null and active.produced > 10.0:
+				cell = active
+				equipment = id
+		if cell != null:
+			break
+	_check(cell != null and cell.crated() and cell.container == "pan" and cell.crate_capacity() == 16 and cell.packers == 4
+		and is_equal_approx(cell.crate_kg, 7.5), "A coating line packs into 7.5 kg pans with four packers and room for 16 pans")
+	if cell == null:
+		return
+	cell.collect_at = 2.0
+	var stopped := false
+	for step in 600:
+		api.handle({"cmd": "advance", "args": {"seconds": 10.0}})
+		if cell.blocked():
+			stopped = true
+			break
+	_check(stopped and cell.crates() == 16 and is_equal_approx(cell.packing, 30.0),
+		"With both trolleys full the packers fill their own pans, then the line stops (%d pans, %.1f kg open)" % [cell.crates(), cell.packing])
+	_check(cell.state == "Stopped: pan trolleys full" and cell.machine.state == cell.Machine.State.BLOCKED, "The coating line reports why it stopped")
+	cell.collect_at = 0.8
+	var run: Dictionary = {}
+	for id in line.runs:
+		if line.runs[id].get("cell") == cell:
+			run = line.runs[id]
+	var calls: Array = []
+	var cart = null
+	for step in 4000:
+		api.handle({"cmd": "advance", "args": {"seconds": 10.0}})
+		if line.active_cell(equipment) != cell:
+			break
+		if run.outbound != cart:
+			cart = run.outbound
+			if cart != null:
+				calls.append(cell.output.quantity)
+	_check(not calls.is_empty() and calls[0] + 0.01 >= 96.0, "The first cart is called at 13 pans (%s)" % str(calls.slice(0, 4)))
+	for step in 1500:
+		if _open(line) == 0:
+			break
+		api.handle({"cmd": "advance", "args": {"seconds": 60.0}})
+	_check(_open(line) == 0, "The coated order chain completes (%d open)" % _open(line))
 
 
 ## Saving halfway and continuing ends exactly where the uninterrupted run ends.

@@ -9,6 +9,7 @@ const SCHEDULE_PAGE := 12
 const STANDARDS_PAGE := 13
 const DEMAND_PAGE := 14
 const Plan = preload("res://erp/mrp.gd")
+const Clock = preload("res://erp/clock.gd")
 const Style = preload("res://ui/hud_style.gd")
 
 signal closed
@@ -17,6 +18,8 @@ signal save_requested
 signal locate_requested(location: String)
 signal route_requested(id: String)
 
+const START_CAPTION := "Planned start (e.g. D1 10:30)"
+const TIME_HINT := "Enter a time such as D1 10:30 (or 10:30 for the next 10:30)."
 const MODULES := ["Dashboard", "Material Master", "Bill of Materials", "Inventory Management",
 	"Material Requirements Planning", "Production Orders", "Procurement", "Goods Movements", "Reports and Analytics",
 	"Routing Master", "Work Center Master", "Production Versions", "Detailed Scheduling", "Production Standards",
@@ -224,7 +227,7 @@ func _build() -> void:
 	content.add_child(_filters)
 	_search = _filter(_filters, "Search by code, description or status")
 	_family = _filter(_filters, "Product family")
-	_date_filter = _filter(_filters, "Due through sim minute")
+	_date_filter = _filter(_filters, "Due through (e.g. D1 18:00)")
 	_actions = HFlowContainer.new()
 	content.add_child(_actions)
 	_table = Tree.new()
@@ -687,7 +690,7 @@ func _mrp_coverage() -> void:
 			continue
 		if not _family.text.is_empty() and not String(item.get("family", "")).to_lower().contains(_family.text.to_lower()):
 			continue
-		if _date_filter.text.is_valid_float() and (entry.uncovered_from < 0.0 or entry.uncovered_from > _date_filter.text.to_float() * 60.0):
+		if is_finite(_due_limit()) and (entry.uncovered_from < 0.0 or entry.uncovered_from > _due_limit()):
 			continue
 		var settings: Dictionary = catalog.planning(entry.code)
 		var row := _row(root, [entry.code, item.name, entry.lot, _qty(entry.safety), _qty(entry.available),
@@ -720,7 +723,7 @@ func _mrp_material_list(code: String) -> void:
 			continue
 		if _exceptions_only and String(row.get("exception", "")).is_empty():
 			continue
-		if _date_filter.text.is_valid_float() and float(row.date) > _date_filter.text.to_float() * 60.0:
+		if is_finite(_due_limit()) and float(row.date) > _due_limit():
 			continue
 		var proposal: Dictionary = plan.proposals.get(row.proposal, {})
 		var data: String = row.get("number", "")
@@ -1247,7 +1250,7 @@ func _technical(technical: Dictionary) -> String:
 	var parts := PackedStringArray()
 	var units := {"rate": "kg/h max", "batch_kg": "kg/batch", "cycle_seconds": "s/cycle",
 		"input_kg": "kg intake", "output_kg": "kg outfeed", "internal_kg": "kg internal", "setup_seconds": "s legacy setup",
-		"crate_kg": "kg/crate", "packers": "packers"}
+		"crate_kg": "kg/%s" % technical.get("container", "crate"), "packers": "packers"}
 	for field in units:
 		if technical.has(field):
 			parts.append("%s %s" % [_qty(technical[field]), units[field]])
@@ -1279,7 +1282,7 @@ func _stage_form(existing: Dictionary = {}) -> void:
 	if not existing.is_empty() and not existing.has("stage"):
 		notice("Cancel this legacy order and create a stage order.")
 		return
-	var fields := [["start", "Planned start at simulated minute", str(maxf(line.erp.now, existing.get("start", 0.0)) / 60.0)],
+	var fields := [["start", START_CAPTION, Clock.short_text(maxf(line.erp.now, existing.get("start", 0.0)))],
 		["version", "Production version / work center", []]]
 	if existing.is_empty():
 		fields = [["code", "Manufactured material", []], ["quantity", "Kilograms for SFG / shipping boxes for FG", "10"],
@@ -1288,7 +1291,9 @@ func _stage_form(existing: Dictionary = {}) -> void:
 		func(v: Dictionary) -> String:
 			if v.version.is_empty():
 				return "Choose an eligible work center."
-			var start := _number(v.start) * 60.0
+			var start := _when(v.start)
+			if not is_finite(start):
+				return TIME_HINT
 			if not existing.is_empty():
 				return line.erp.reschedule(existing.id, start, v.version)
 			return _result(line.erp.create_order(v.code, _number(v.quantity), start, v.priority.to_int(), v.version)),
@@ -1306,7 +1311,8 @@ func _stage_preview(inputs: Dictionary, preview: Label, existing: Dictionary) ->
 		inputs.code.select(0)
 	var code: String = inputs.code.get_selected_metadata() if existing.is_empty() else existing.code
 	var quantity: float = _number(inputs.quantity.text) if existing.is_empty() else existing.quantity
-	var start := maxf(book.now, _number(inputs.start.text) * 60.0)
+	var typed := _when(inputs.start.text)
+	var start := maxf(book.now, typed if is_finite(typed) else book.now)
 	var picker: OptionButton = inputs.version
 	var wanted := String(picker.get_selected_metadata()) if picker.selected >= 0 else String(existing.get("version", ""))
 	picker.clear()
@@ -1358,7 +1364,7 @@ func _new_demand() -> void:
 		else:
 			products.append(option)
 	_form("Create independent demand", [["code", "Finished material", products],
-		["boxes", "Shipping boxes", "13"], ["due", "Due after sim minutes", "10"]],
+		["boxes", "Shipping boxes", "13"], ["due", "Due in (minutes from now)", "10"]],
 		func(v: Dictionary) -> String:
 			if not v.boxes.is_valid_int() or v.boxes.to_int() <= 0:
 				return "Enter a whole number of shipping boxes."
@@ -1378,11 +1384,11 @@ func _priority() -> void:
 		notice("Select a pending order.")
 		return
 	_form("Schedule " + id, [["priority", "Priority 1–9", str(order.priority)],
-		["start", "Planned start at sim minute", _qty(order.start / 60.0)]],
+		["start", START_CAPTION, Clock.short_text(order.start)]],
 		func(v: Dictionary) -> String:
-			var start := _number(v.start) * 60.0
+			var start := _when(v.start)
 			if not is_finite(start) or start < 0.0:
-				return "Enter a nonnegative simulated minute."
+				return TIME_HINT
 			if order.has("stage") and not is_equal_approx(start, float(order.start)):
 				var conflict := line.erp.reschedule(id, start)
 				if not conflict.is_empty():
@@ -1442,13 +1448,15 @@ func _convert() -> void:
 	if not item.is_empty():
 		var fields := [["quantity", "Quantity (shipping boxes for finished goods)", item.get("quantity", item.qty)]]
 		if item.type == "Make":
-			fields.append(["start", "Planned start at simulated minute", maxf(line.erp.now, item.start) / 60.0])
+			fields.append(["start", START_CAPTION, Clock.short_text(maxf(line.erp.now, item.start))])
 			fields.append(["version", "Production version", item.version])
 		_form("Schedule planned order" if item.type == "Make" else "Convert purchase proposal", fields,
 			func(v: Dictionary) -> String:
 				var edits := {"quantity": _number(v.quantity)}
 				if v.has("start"):
-					edits.merge({"start": _number(v.start) * 60.0, "version": v.version})
+					if not is_finite(_when(v.start)):
+						return TIME_HINT
+					edits.merge({"start": _when(v.start), "version": v.version})
 				var result := plan.convert(key, line.erp, line.erp_fg(), edits)
 				if result.error.is_empty() and item.type == "Make":
 					_set_page(SCHEDULE_PAGE)
@@ -1472,7 +1480,7 @@ func _shown(item: Dictionary) -> bool:
 			return false
 		if not _family.text.is_empty() and not String(material.get("family", "")).to_lower().contains(_family.text.to_lower()):
 			return false
-	return not _date_filter.text.is_valid_float() or float(item.get("start", 0.0)) <= _date_filter.text.to_float() * 60.0
+	return not is_finite(_due_limit()) or float(item.get("start", 0.0)) <= _due_limit()
 
 
 func _shown_proposals() -> Array:
@@ -1517,9 +1525,11 @@ func _change_planned() -> void:
 		return
 	var unit: String = "shipping boxes" if item.get("boxes", 0) > 0 else line.erp.catalog.materials[item.code].unit
 	_form("Change %s · %s" % [item.number, item.code], [["quantity", "Quantity in " + unit, _qty(item.get("quantity", item.qty))],
-		["start", "%s at simulated minute" % ("Start" if item.type == "Make" else "Order date"), _qty(maxf(line.erp.now, item.start) / 60.0)]],
+		["start", "%s (e.g. D1 10:30)" % ("Start" if item.type == "Make" else "Order date"), Clock.short_text(maxf(line.erp.now, item.start))]],
 		func(v: Dictionary) -> String:
-			var error: String = plan.change(item.number, _number(v.quantity), _number(v.start) * 60.0, line.erp, line.erp_fg())
+			if not is_finite(_when(v.start)):
+				return TIME_HINT
+			var error: String = plan.change(item.number, _number(v.quantity), _when(v.start), line.erp, line.erp_fg())
 			if error.is_empty():
 				notice("%s changed and firmed." % item.number)
 			return error)
@@ -1709,6 +1719,16 @@ func _result(result: Dictionary) -> String:
 	if result.error.is_empty():
 		notice("Created " + result.id)
 	return result.error
+
+
+## A time typed in a form (Clock.parse): "D2 10:30", "10:30" or minutes since the run started.
+func _when(copy: String) -> float:
+	return Clock.parse(copy, line.erp.now)
+
+
+## The "Due through" filter as a simulation time, or NAN when it is empty or unreadable.
+func _due_limit() -> float:
+	return Clock.parse(_date_filter.text, line.erp.now) if not _date_filter.text.strip_edges().is_empty() else NAN
 
 
 func _number(copy: String) -> float:
