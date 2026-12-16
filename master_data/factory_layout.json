@@ -1,245 +1,189 @@
 {
   "size": [
-    120,
-    75
+    192,
+    72
   ],
-  "plan": "aisle-v1",
+  "plan": "zones-v1",
   "lanes": {
-    "supply": 17.0,
-    "lift": 17.0,
-    "walk": 16.75,
-    "cart": 17.2,
-    "rear": 17.4,
-    "aisle_end": 118,
-    "lift_home_x": 116.0,
-    "crew_home_x": 4.0,
+    "supply": 37.0,
+    "lift": 34.0,
+    "walk": 36.75,
+    "cart": 37.2,
+    "rear": 37.4,
+    "aisle_end": 191,
+    "lift_home_x": 158.0,
+    "crew_home_x": 76.0,
+    "hall": [
+      30,
+      42
+    ],
     "reserved": [
       [
         0,
-        14,
-        120,
-        6
+        34,
+        192,
+        8
       ],
       [
-        117,
-        14,
-        3,
-        24
+        0,
+        30,
+        45,
+        4
+      ],
+      [
+        54,
+        30,
+        4,
+        4
+      ],
+      [
+        65,
+        30,
+        8,
+        4
+      ],
+      [
+        82,
+        30,
+        110,
+        4
+      ],
+      [
+        0,
+        0,
+        56,
+        30
       ]
     ]
   },
+  "rooms": [
+    {
+      "id": "WaferRoom",
+      "name": "WAFER & CREAM",
+      "rect": [
+        40,
+        42,
+        84,
+        30
+      ],
+      "aisle": 55.2,
+      "walls": [
+        "door",
+        "east"
+      ],
+      "doors": [
+        [
+          42.0,
+          2.6
+        ],
+        [
+          77.0,
+          2.6
+        ],
+        [
+          101.0,
+          3.6
+        ]
+      ]
+    },
+    {
+      "id": "GumRoom",
+      "name": "GUM & NUTS",
+      "rect": [
+        124,
+        42,
+        68,
+        30
+      ],
+      "aisle": 55.2,
+      "walls": [
+        "door"
+      ],
+      "doors": [
+        [
+          134.0,
+          3.0
+        ],
+        [
+          165.5,
+          3.6
+        ]
+      ]
+    },
+    {
+      "id": "SFGRoom",
+      "name": "SEMI-FINISHED STORE",
+      "rect": [
+        56,
+        0,
+        28,
+        30
+      ],
+      "aisle": 29.0,
+      "walls": [
+        "door",
+        "west",
+        "east"
+      ],
+      "doors": [
+        [
+          69.5,
+          4.0
+        ]
+      ]
+    },
+    {
+      "id": "PackagingRoom",
+      "name": "PACKAGING",
+      "rect": [
+        84,
+        0,
+        64,
+        30
+      ],
+      "aisle": 17.2,
+      "walls": [
+        "door"
+      ],
+      "doors": [
+        [
+          86.0,
+          3.0
+        ],
+        [
+          96.5,
+          4.0
+        ],
+        [
+          120.5,
+          3.6
+        ],
+        [
+          131.5,
+          3.6
+        ],
+        [
+          144.0,
+          5.0
+        ]
+      ]
+    },
+    {
+      "id": "StaffBlock",
+      "name": "STAFF",
+      "rect": [
+        0,
+        0,
+        56,
+        30
+      ],
+      "kind": "staff"
+    }
+  ],
   "objects": [
     {
       "cell": [
-        3,
-        21
-      ],
-      "clearance": [
-        0,
-        0,
-        0,
-        0
-      ],
-      "elevation": 3.5,
-      "height": 0.24,
-      "id": "Platform",
-      "kind": "platform",
-      "movable": false,
-      "ports": {
-        "pick_0": [
-          -3.90000009536743,
-          0.0,
-          1.10000002384186
-        ],
-        "pick_1": [
-          -2.75,
-          0.0,
-          1.10000002384186
-        ],
-        "stage": [
-          -5.5,
-          0.0,
-          -7.5
-        ]
-      },
-      "size": [
-        12,
-        8
-      ],
-      "turns": 0
-    },
-    {
-      "cell": [
-        14,
-        21
-      ],
-      "clearance": [
-        0,
-        0,
-        0,
-        0
-      ],
-      "elevation": 0.0,
-      "height": 3.5,
-      "id": "Stairs",
-      "kind": "access",
-      "movable": false,
-      "ports": {},
-      "size": [
-        2,
-        6
-      ],
-      "turns": 0
-    },
-    {
-      "cell": [
-        9,
-        21
-      ],
-      "clearance": [
-        0,
-        0,
-        0,
-        0
-      ],
-      "elevation": 3.5,
-      "height": 2.04,
-      "id": "Hopper",
-      "kind": "machine",
-      "movable": true,
-      "ports": {
-        "drop_0": [
-          -0.779999971389771,
-          0.0,
-          2.3199999332428
-        ],
-        "drop_1": [
-          0.779999971389771,
-          0.0,
-          2.3199999332428
-        ],
-        "outlet": [
-          0.0,
-          0.0,
-          0.0
-        ]
-      },
-      "size": [
-        3,
-        3
-      ],
-      "turns": 0
-    },
-    {
-      "cell": [
-        8,
-        20
-      ],
-      "clearance": [
-        1,
-        1,
-        1,
-        0
-      ],
-      "elevation": 0.0,
-      "height": 3.48,
-      "id": "Extruder",
-      "kind": "machine",
-      "movable": true,
-      "ports": {
-        "feed": [
-          0.0,
-          3.5,
-          0.5
-        ],
-        "raw_dock": [
-          2.96000003814697,
-          0.0,
-          -2.66000008583069
-        ]
-      },
-      "size": [
-        5,
-        4
-      ],
-      "turns": 0
-    },
-    {
-      "cell": [
-        22,
-        20
-      ],
-      "clearance": [
-        1,
-        1,
-        1,
-        1
-      ],
-      "elevation": 0.0,
-      "height": 3.65,
-      "id": "Oven",
-      "kind": "machine",
-      "movable": true,
-      "ports": {
-        "cooked_dock": [
-          2.96000003814697,
-          0.0,
-          -4.19999980926514
-        ],
-        "raw_dock": [
-          -2.96000003814697,
-          0.0,
-          -2.79999995231628
-        ]
-      },
-      "size": [
-        5,
-        4
-      ],
-      "turns": 0
-    },
-    {
-      "cell": [
-        42,
-        20
-      ],
-      "clearance": [
-        1,
-        1,
-        1,
-        0
-      ],
-      "elevation": 0.0,
-      "height": 3.17,
-      "id": "Coater",
-      "kind": "machine",
-      "movable": true,
-      "ports": {
-        "cooked_dock": [
-          -3.25,
-          0,
-          -2.6
-        ],
-        "supply": [
-          0.4,
-          0.0,
-          -2.9
-        ],
-        "coated_dock": [
-          3.05,
-          0,
-          -3.0
-        ]
-      },
-      "size": [
-        5,
-        4
-      ],
-      "turns": 0
-    },
-    {
-      "cell": [
-        71,
+        89,
         24
       ],
       "clearance": [
@@ -273,7 +217,7 @@
     },
     {
       "cell": [
-        79,
+        99,
         20
       ],
       "clearance": [
@@ -307,8 +251,8 @@
     },
     {
       "cell": [
-        87,
-        39
+        148,
+        1
       ],
       "clearance": [
         0,
@@ -323,38 +267,15 @@
       "movable": true,
       "ports": {},
       "size": [
-        32,
-        35
+        43,
+        29
       ],
-      "turns": 0
+      "turns": 2
     },
     {
       "cell": [
-        18,
-        26
-      ],
-      "clearance": [
-        0,
-        0,
-        0,
-        0
-      ],
-      "elevation": 0.0,
-      "height": 0.06,
-      "id": "RawParking",
-      "kind": "parking",
-      "movable": false,
-      "ports": {},
-      "size": [
-        7,
-        3
-      ],
-      "turns": 0
-    },
-    {
-      "cell": [
-        37,
-        25
+        45,
+        31
       ],
       "clearance": [
         0,
@@ -377,7 +298,7 @@
     {
       "cell": [
         1,
-        39
+        42
       ],
       "clearance": [
         0,
@@ -392,90 +313,17 @@
       "movable": false,
       "ports": {},
       "size": [
-        31,
-        35
+        39,
+        30
       ],
       "turns": 0
-    },
-    {
-      "id": "Oven02",
-      "kind": "machine",
-      "cell": [
-        30,
-        20
-      ],
-      "size": [
-        5,
-        4
-      ],
-      "height": 3.65,
-      "elevation": 0,
-      "turns": 0,
-      "clearance": [
-        1,
-        1,
-        1,
-        1
-      ],
-      "ports": {
-        "raw_dock": [
-          -2.96,
-          0,
-          -2.8
-        ],
-        "cooked_dock": [
-          2.96,
-          0,
-          -3.0
-        ]
-      },
-      "movable": true
-    },
-    {
-      "id": "Coater02",
-      "kind": "machine",
-      "cell": [
-        50,
-        20
-      ],
-      "size": [
-        5,
-        4
-      ],
-      "height": 3.17,
-      "elevation": 0,
-      "turns": 0,
-      "clearance": [
-        1,
-        0,
-        1,
-        0
-      ],
-      "ports": {
-        "cooked_dock": [
-          -3.25,
-          0,
-          -2.6
-        ],
-        "supply": [
-          0.4,
-          0.0,
-          -2.9
-        ],
-        "coated_dock": [
-          3.05,
-          0,
-          -3.0
-        ]
-      },
-      "movable": true
     },
     {
       "id": "CoatedParking",
       "kind": "parking",
       "cell": [
-        46,
-        26
+        73,
+        31
       ],
       "size": [
         9,
@@ -497,7 +345,7 @@
       "id": "PackagingWIP",
       "kind": "storage",
       "cell": [
-        70,
+        88,
         21
       ],
       "size": [
@@ -526,12 +374,12 @@
       "id": "SFGWarehouse",
       "kind": "storage",
       "cell": [
-        37,
-        4
+        57,
+        2
       ],
       "size": [
-        13,
-        10
+        25,
+        26
       ],
       "height": 3.4,
       "elevation": 0,
@@ -547,7 +395,235 @@
         "stock_dock": [
           0,
           0,
-          -5.65
+          -13.65
+        ]
+      }
+    },
+    {
+      "id": "BatterMixer",
+      "kind": "machine",
+      "cell": [
+        42,
+        58
+      ],
+      "size": [
+        5,
+        5
+      ],
+      "height": 3.6,
+      "elevation": 0,
+      "turns": 0,
+      "clearance": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "movable": true,
+      "ports": {
+        "input_dock": [
+          1.4,
+          0,
+          -4.7
+        ],
+        "supply": [
+          -0.9,
+          0,
+          -3.4
+        ]
+      }
+    },
+    {
+      "id": "BakingLine01",
+      "kind": "machine",
+      "cell": [
+        49,
+        58
+      ],
+      "size": [
+        26,
+        4
+      ],
+      "height": 3.2,
+      "elevation": 0,
+      "turns": 0,
+      "clearance": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "movable": true,
+      "ports": {
+        "output_dock": [
+          11.6,
+          0,
+          -4.2
+        ]
+      }
+    },
+    {
+      "id": "BakingLine02",
+      "kind": "machine",
+      "cell": [
+        77,
+        58
+      ],
+      "size": [
+        26,
+        4
+      ],
+      "height": 3.2,
+      "elevation": 0,
+      "turns": 0,
+      "clearance": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "movable": true,
+      "ports": {
+        "output_dock": [
+          11.6,
+          0,
+          -4.2
+        ]
+      }
+    },
+    {
+      "id": "CoatingKitchen",
+      "kind": "machine",
+      "cell": [
+        105,
+        58
+      ],
+      "size": [
+        7,
+        5
+      ],
+      "height": 3.4,
+      "elevation": 0,
+      "turns": 0,
+      "clearance": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "movable": true,
+      "ports": {
+        "input_dock": [
+          1.6,
+          0,
+          -4.7
+        ],
+        "supply": [
+          -1.2,
+          0,
+          -3.4
+        ]
+      }
+    },
+    {
+      "id": "FillingLine",
+      "kind": "machine",
+      "cell": [
+        45,
+        48
+      ],
+      "size": [
+        29,
+        4
+      ],
+      "height": 2.6,
+      "elevation": 0,
+      "turns": 2,
+      "clearance": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "movable": true,
+      "ports": {
+        "input_dock": [
+          -13.1,
+          0,
+          -4.2
+        ],
+        "output_dock": [
+          13.1,
+          0,
+          -4.2
+        ]
+      }
+    },
+    {
+      "id": "CoatingLine01",
+      "kind": "machine",
+      "cell": [
+        80,
+        48
+      ],
+      "size": [
+        18,
+        4
+      ],
+      "height": 2.6,
+      "elevation": 0,
+      "turns": 2,
+      "clearance": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "movable": true,
+      "ports": {
+        "input_dock": [
+          -7.6,
+          0,
+          -4.2
+        ],
+        "output_dock": [
+          7.6,
+          0,
+          -4.2
+        ]
+      }
+    },
+    {
+      "id": "CoatingLine02",
+      "kind": "machine",
+      "cell": [
+        104,
+        48
+      ],
+      "size": [
+        18,
+        4
+      ],
+      "height": 2.6,
+      "elevation": 0,
+      "turns": 2,
+      "clearance": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "movable": true,
+      "ports": {
+        "input_dock": [
+          -7.6,
+          0,
+          -4.2
+        ],
+        "output_dock": [
+          7.6,
+          0,
+          -4.2
         ]
       }
     },
@@ -555,8 +631,8 @@
       "id": "CreamMixer",
       "kind": "machine",
       "cell": [
-        14,
-        9
+        114,
+        58
       ],
       "size": [
         5,
@@ -564,7 +640,7 @@
       ],
       "height": 3.3,
       "elevation": 0,
-      "turns": 2,
+      "turns": 0,
       "clearance": [
         1,
         1,
@@ -591,127 +667,10 @@
       }
     },
     {
-      "id": "Spreader",
-      "kind": "machine",
-      "cell": [
-        22,
-        10
-      ],
-      "size": [
-        6,
-        4
-      ],
-      "height": 2.4,
-      "elevation": 0,
-      "turns": 2,
-      "clearance": [
-        1,
-        1,
-        1,
-        1
-      ],
-      "movable": true,
-      "ports": {
-        "input_dock": [
-          1.4,
-          0,
-          -4.2
-        ],
-        "output_dock": [
-          -1.4,
-          0,
-          -4.2
-        ],
-        "supply": [
-          0,
-          0.0,
-          -2.9
-        ]
-      }
-    },
-    {
-      "id": "Cutter",
-      "kind": "machine",
-      "cell": [
-        31,
-        10
-      ],
-      "size": [
-        5,
-        4
-      ],
-      "height": 2.4,
-      "elevation": 0,
-      "turns": 2,
-      "clearance": [
-        1,
-        1,
-        1,
-        1
-      ],
-      "movable": true,
-      "ports": {
-        "input_dock": [
-          1.4,
-          0,
-          -4.2
-        ],
-        "output_dock": [
-          -1.4,
-          0,
-          -4.2
-        ],
-        "supply": [
-          0,
-          0.0,
-          -2.9
-        ]
-      }
-    },
-    {
-      "id": "CoolingTunnel",
-      "kind": "machine",
-      "cell": [
-        60,
-        20
-      ],
-      "size": [
-        8,
-        4
-      ],
-      "height": 2.4,
-      "elevation": 0,
-      "turns": 0,
-      "clearance": [
-        1,
-        1,
-        1,
-        1
-      ],
-      "movable": true,
-      "ports": {
-        "input_dock": [
-          -1.4,
-          0,
-          -4.2
-        ],
-        "output_dock": [
-          1.4,
-          0,
-          -4.2
-        ],
-        "supply": [
-          0,
-          0.0,
-          -2.9
-        ]
-      }
-    },
-    {
       "id": "Packer02",
       "kind": "machine",
       "cell": [
-        90,
+        112,
         20
       ],
       "size": [
@@ -750,8 +709,8 @@
       "id": "GumMixer",
       "kind": "machine",
       "cell": [
-        53,
-        9
+        127,
+        47
       ],
       "size": [
         5,
@@ -789,8 +748,8 @@
       "id": "GumSheeter",
       "kind": "machine",
       "cell": [
-        62,
-        10
+        136,
+        48
       ],
       "size": [
         7,
@@ -823,8 +782,8 @@
       "id": "FruitFormer",
       "kind": "machine",
       "cell": [
-        72,
-        10
+        146,
+        48
       ],
       "size": [
         6,
@@ -857,8 +816,8 @@
       "id": "GumConditioner",
       "kind": "machine",
       "cell": [
-        81,
-        10
+        155,
+        48
       ],
       "size": [
         8,
@@ -891,8 +850,8 @@
       "id": "GumPan01",
       "kind": "machine",
       "cell": [
-        94,
-        10
+        168,
+        48
       ],
       "size": [
         4,
@@ -925,8 +884,8 @@
       "id": "GumPan02",
       "kind": "machine",
       "cell": [
-        101,
-        10
+        175,
+        48
       ],
       "size": [
         4,
@@ -964,8 +923,8 @@
       "id": "GumPan03",
       "kind": "machine",
       "cell": [
-        108,
-        10
+        182,
+        48
       ],
       "size": [
         4,
@@ -998,7 +957,7 @@
       "id": "WalletPacker",
       "kind": "machine",
       "cell": [
-        99,
+        123,
         20
       ],
       "size": [
@@ -1037,7 +996,7 @@
       "id": "BottleFiller",
       "kind": "machine",
       "cell": [
-        108,
+        134,
         20
       ],
       "size": [
@@ -1071,8 +1030,8 @@
       "id": "NutRoaster",
       "kind": "machine",
       "cell": [
-        54,
-        32
+        130,
+        59
       ],
       "size": [
         7,
@@ -1110,7 +1069,7 @@
       "id": "PouchPacker",
       "kind": "machine",
       "cell": [
-        113,
+        100,
         10
       ],
       "size": [

@@ -5,6 +5,8 @@ const Primitives = preload("res://world/primitives.gd")
 const Grid = preload("res://layout/factory_grid.gd")
 
 var inventory_slots: Array[Node3D] = []
+## A partly filled slot shrinks in height (stacks); off for whole items such as cream pails.
+var squash_slots := true
 var beacon: MeshInstance3D
 var _readout: Label3D
 var _selection: Node3D
@@ -96,4 +98,4 @@ func fill_slots(fill: float) -> void:
 		var fraction := clampf(occupied - index, 0.0, 1.0)
 		var slot := inventory_slots[index]
 		slot.visible = fraction > 0.0
-		slot.scale.y = maxf(0.12, fraction)
+		slot.scale.y = maxf(0.12, fraction) if squash_slots else 1.0

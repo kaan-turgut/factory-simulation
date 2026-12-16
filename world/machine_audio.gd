@@ -25,17 +25,16 @@ const SILENT := 0.002
 ## Equipment id -> [loop, level in dB, pitch]. Twin machines get a slightly different pitch so
 ## two of the same kind do not sound like copies.
 const PROFILES := {
-	&"Extruder": ["extruder", -3.0, 1.0],
-	&"Oven": ["oven", -5.0, 1.0],
-	&"Oven02": ["oven", -5.0, 0.95],
-	&"Coater": ["enrober", -4.0, 1.0],
-	&"Coater02": ["enrober", -4.0, 1.05],
+	&"BatterMixer": ["mixer", -4.0, 0.85],
+	&"BakingLine01": ["oven", -4.0, 1.0],
+	&"BakingLine02": ["oven", -4.0, 0.95],
+	&"FillingLine": ["spreader", -5.0, 1.0],
+	&"CoatingKitchen": ["mixer", -6.0, 0.72],
+	&"CoatingLine01": ["enrober", -4.0, 1.0],
+	&"CoatingLine02": ["enrober", -4.0, 1.05],
 	&"Packer": ["wrapper", -3.0, 1.0],
 	&"Packer02": ["wrapper", -3.0, 1.07],
 	&"CreamMixer": ["mixer", -5.0, 1.0],
-	&"Spreader": ["spreader", -6.0, 1.0],
-	&"Cutter": ["cutter", -3.0, 1.0],
-	&"CoolingTunnel": ["cooling_tunnel", -7.0, 1.0],
 	&"GumMixer": ["gum_mixer", -4.0, 1.0],
 	&"GumSheeter": ["forming", -5.0, 0.93],
 	&"FruitFormer": ["forming", -5.0, 1.09],
@@ -51,12 +50,11 @@ const PROFILES := {
 	&"PouchPacker": ["wallet_packer", -5.0, 0.9],
 }
 ## Cells whose work is a timed batch rather than a running rate.
-const BATCH_CELLS := [&"CreamMixer", &"GumMixer", &"GumPan01", &"GumPan02", &"GumPan03", &"NutRoaster"]
+const BATCH_CELLS := [&"BatterMixer", &"CoatingKitchen", &"CreamMixer", &"GumMixer", &"GumPan01", &"GumPan02", &"GumPan03", &"NutRoaster"]
 const FORKLIFT_DRIVE_DB := -9.0
 const FORKLIFT_LIFT_DB := -4.0
 const FORKLIFT_BEEP_DB := -14.0
 const HALL_DB := -17.0
-const DOOR_DB := -2.0
 
 
 class Source:
@@ -78,8 +76,6 @@ var _players: Array[AudioStreamPlayer3D] = []
 var _streams := {}
 var _listener: AudioListener3D
 var _hall: AudioStreamPlayer
-var _door: AudioStreamPlayer3D
-var _door_open := {}
 var _equipment := {}
 var _clock := UPDATE_SECONDS
 var _hall_gain := 0.0
@@ -157,14 +153,6 @@ func configure(equipment: Dictionary) -> void:
 		player.volume_db = -80.0
 		add_child(player)
 		_players.append(player)
-	_door = AudioStreamPlayer3D.new()
-	_door.bus = BUS
-	_door.stream = _stream("oven_door")
-	_door.unit_size = 12.0
-	_door.max_distance = 60.0
-	_door.max_polyphony = 2
-	_door.volume_db = DOOR_DB
-	add_child(_door)
 	_hall = AudioStreamPlayer.new()
 	_hall.bus = BUS
 	_hall.stream = _stream("hall")
@@ -179,8 +167,6 @@ func configure(equipment: Dictionary) -> void:
 func _exit_tree() -> void:
 	for player in _players:
 		player.stop()
-	if _door != null:
-		_door.stop()
 	if _hall != null:
 		_hall.stop()
 
@@ -234,27 +220,10 @@ func _read_states(line: Line) -> void:
 	_by_id[&"ForkliftBeep"].running = playing and moving
 	# The hall bed follows how busy the floor is, with a quiet floor while anything runs.
 	_hall_target = 0.0 if count == 0 else clampf(0.35 + count * 0.08, 0.0, 1.0)
-	for id: StringName in [&"Oven", &"Oven02"]:
-		if not line.ovens.has(id) or not _equipment.has(id):
-			continue
-		var oven: Line.Oven = line.ovens[id]
-		var worker := line.find_operator(oven.owner) if oven.owner != &"" else null
-		var open := worker != null and worker.state in [Operator.State.LOADING, Operator.State.UNLOADING]
-		if playing and open != _door_open.get(id, false):
-			_door.position = _equipment[id].position + Vector3.UP * SOURCE_HEIGHT
-			if _audible:
-				_door.play()
-		_door_open[id] = open
 
 
 func _running(line: Line, id: StringName) -> bool:
 	match id:
-		&"Extruder":
-			return line.extruder.state == Line.Machine.State.RUNNING
-		&"Oven", &"Oven02":
-			return line.ovens.has(id) and line.ovens[id].state == Line.Oven.State.COOKING
-		&"Coater", &"Coater02":
-			return line.coaters.has(id) and line.coaters[id].state == Line.Machine.State.RUNNING
 		&"Packer":
 			return line.packer.state == Line.Machine.State.RUNNING
 		&"Forklift", &"ForkliftBeep":

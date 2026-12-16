@@ -6,6 +6,7 @@ const Palette = preload("res://ui/status_colors.gd")
 const Style = preload("res://ui/hud_style.gd")
 const Inspector = preload("res://ui/station_inspector.gd")
 const MachineAudio = preload("res://world/machine_audio.gd")
+const Clock = preload("res://erp/clock.gd")
 const CLOCK := &"Clock"
 
 signal play_requested
@@ -29,6 +30,8 @@ var _values: Dictionary[StringName, Label] = {}
 var _details: Dictionary[StringName, Label] = {}
 var _meters: Dictionary[StringName, ProgressBar] = {}
 var _speed_buttons: Dictionary[int, Button] = {}
+## Agents are connected: time runs on its own, so play, pause, speed and Build Mode are disabled.
+var clock_locked := false
 var _mode: Label
 var _crew_status: Label
 var _play: Button
@@ -65,28 +68,30 @@ func enable_erp(enabled: bool) -> void:
 
 
 func refresh(line: Line) -> void:
-	var seconds := int(line.elapsed_seconds())
-	_values[CLOCK].text = "%02d:%02d:%02d" % [floori(seconds / 3600.0),
-		floori(seconds / 60.0) % 60, seconds % 60]
+	var seconds := line.elapsed_seconds()
+	_values[CLOCK].text = Clock.time_text(seconds)
+	_details[CLOCK].text = "Day %d" % Clock.day(seconds)
 	_mode.text = "●  LIVE" if line.playing else "●  PAUSED"
 	_mode.modulate = Style.ACCENT if line.playing else Palette.BLOCKED
 	_crew_status.text = "%d / %d floor crew busy   ·   %d queued    " % [
 		line.floor_assignments.size(), line.floor_crew.size(), line.pending_jobs.size()]
-	_play.disabled = line.playing or _build_active
-	_pause.disabled = not line.playing
+	_play.disabled = line.playing or _build_active or clock_locked
+	_pause.disabled = not line.playing or clock_locked
+	_build_button.disabled = clock_locked
 	for speed in _speed_buttons:
 		_speed_buttons[speed].set_pressed_no_signal(speed == line.multiplier)
+		_speed_buttons[speed].disabled = clock_locked
 
-	_values[&"Hopper"].text = "%.0f kg" % line.hopper.quantity
-	_details[&"Hopper"].text = "%.0f kg capacity" % line.hopper.capacity
-	_meters[&"Hopper"].value = line.hopper.occupancy()
-	_machine_card(&"Extruder", line.extruder)
-	_machine_card(&"Coater", line.coater)
+	if line.erp != null:
+		var batter := line.erp.catalog.storage_capacity.get("BATTER-TANK", {}).get("capacity_kg", 0.0) as float
+		var held := batter - line.erp.tank_room("BATTER-TANK")
+		_values[&"BatterMixer"].text = "%.0f kg" % held
+		_details[&"BatterMixer"].text = "in tank · %s" % line.work_center_status(&"BatterMixer").to_lower()
+		_meters[&"BatterMixer"].value = held / batter if batter > 0.0 else 0.0
+	_cells_card(&"BakingLine01", line, [&"BakingLine01", &"BakingLine02"])
+	_cells_card(&"FillingLine", line, [&"FillingLine"])
+	_cells_card(&"CoatingLine01", line, [&"CoatingLine01", &"CoatingLine02"])
 	_machine_card(&"Packer", line.packer)
-	_values[&"Oven"].text = "%.0f / %.0f kg" % [line.oven.stock.quantity, line.oven.stock.capacity]
-	_details[&"Oven"].text = line.oven.state_title()
-	if line.oven.state == Line.Oven.State.COOKING:
-		_details[&"Oven"].text += " · %.0fs" % line.oven.remaining
 	_values[&"Palletizer"].text = "%d ready" % line.pallets_ready()
 	_details[&"Palletizer"].text = "%d boxes packed" % line.boxes_completed
 	var capacity := line.warehouse.size()
@@ -133,6 +138,22 @@ func set_build_active(active: bool) -> void:
 		inspector.hide()
 
 
+## One card for one or more inline lines: their combined output rate and the busiest state.
+func _cells_card(id: StringName, line: Line, ids: Array) -> void:
+	var rate := 0.0
+	var state := Line.Machine.State.IDLE
+	for key: StringName in ids:
+		var machine: Line.Machine = line.cell_machines.get(key)
+		if machine == null:
+			continue
+		rate += machine.actual_rate
+		if machine.state == Line.Machine.State.RUNNING or state == Line.Machine.State.IDLE:
+			state = machine.state
+	_values[id].text = "%.0f kg/h" % rate
+	_details[id].text = "●  " + Palette.title(state)
+	_details[id].modulate = Palette.color(state)
+
+
 func _machine_card(id: StringName, machine: Line.Machine) -> void:
 	_values[id].text = "%.0f kg/h" % machine.actual_rate
 	_details[id].text = "●  " + Palette.title(machine.state)
@@ -167,11 +188,11 @@ func _build_overview() -> void:
 
 	var cards := _row(8)
 	overview.add_child(cards)
-	_card(cards, CLOCK, "SIM TIME", "hh : mm : ss", Style.ACCENT)
-	_card(cards, &"Hopper", "01  INGREDIENTS", "", Palette.SFG, true)
-	_card(cards, &"Extruder", "02  EXTRUDER", "", Palette.SFG)
-	_card(cards, &"Oven", "03  OVEN 01", "", Palette.FG)
-	_card(cards, &"Coater", "04  COATER 01", "", Palette.FG)
+	_card(cards, CLOCK, "TIME OF DAY", "Day 1", Style.ACCENT)
+	_card(cards, &"BatterMixer", "01  BATTER", "", Palette.SFG, true)
+	_card(cards, &"BakingLine01", "02  BAKING", "", Palette.SFG)
+	_card(cards, &"FillingLine", "03  FILLING", "", Palette.FG)
+	_card(cards, &"CoatingLine01", "04  COATING", "", Palette.FG)
 	_card(cards, &"Packer", "05  PACKAGING", "", Palette.FG)
 	_card(cards, &"Palletizer", "06  PALLETS", "", Palette.FG)
 	_card(cards, &"Warehouse", "07  WAREHOUSE", "", Palette.FG, true)

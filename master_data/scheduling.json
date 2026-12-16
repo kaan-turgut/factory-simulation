@@ -12,74 +12,28 @@
     "first_lot_kg": 75
   },
   "stages": {
-    "mix": {
+    "batter": {
       "materials": [
-        "DOUGH-01"
+        "BATTER-01"
       ],
       "centers": [
-        "WC-MIX-01"
+        "WC-BAT-01"
       ],
       "handling_seconds": 60,
-      "handling_seconds_per_kg": 0.2,
-      "handling": "The shuttle replenishes the deck. Platform workers prepare measured batter charges."
-    },
-    "extrude": {
-      "materials": [
-        "RAW-01"
-      ],
-      "centers": [
-        "WC-EXT-01"
-      ],
-      "handling_seconds": 90,
-      "handling_seconds_per_kg": 0.5,
-      "handling": "Platform workers feed the hopper. Raw carts receive to wafer stock."
+      "batch_handling_seconds": 60,
+      "handling": "The material handler stages ingredients; workers charge each batch. Batter is pumped to the holding tank."
     },
     "bake": {
       "materials": [
         "BAKED-01"
       ],
       "centers": [
-        "WC-OVN-01",
-        "WC-OVN-02"
+        "WC-WBL-01",
+        "WC-WBL-02"
       ],
-      "handling_seconds": 55,
-      "batch_handling_seconds": 110,
-      "handling": "Raw and baked carts move through the wafer stock dock.",
-      "start_kg": 100
-    },
-    "coat": {
-      "materials": [
-        "COATED-1001",
-        "COATED-1002",
-        "COATED-1003",
-        "COATED-1004",
-        "COATED-1005",
-        "COATED-2001",
-        "COATED-2002",
-        "COATED-2003"
-      ],
-      "centers": [
-        "WC-COT-01",
-        "WC-COT-02"
-      ],
-      "handling_seconds": 110,
-      "handling": "Wafer carts serve intake and outfeed. The shuttle supplies coating.",
-      "start_kg": 65
-    },
-    "pack": {
-      "materials": [
-        "FERT"
-      ],
-      "centers": [
-        "WC-PKG-01",
-        "WC-PKG-02",
-        "WC-PKG-03",
-        "WC-PKG-04",
-        "WC-PKG-05"
-      ],
-      "handling_seconds": 120,
-      "handling": "Coated carts feed Packaging WIP. The forklift receives the pallet.",
-      "start_kg": 25
+      "handling_seconds": 90,
+      "handling": "Batter is pumped from the holding tank. Carts take cooled sheets from the sheet cooler to stock.",
+      "start_kg": 60
     },
     "cream": {
       "materials": [
@@ -93,50 +47,69 @@
       "handling_seconds": 90,
       "handling": "Workers deliver reserved components and return completed product to wafer stock."
     },
-    "spread": {
+    "fill": {
       "materials": [
-        "BLOCK-VAN",
-        "BLOCK-HAZ",
-        "BLOCK-COC"
-      ],
-      "centers": [
-        "WC-SPR-01"
-      ],
-      "handling_seconds": 90,
-      "handling": "Workers deliver reserved components and return completed product to wafer stock.",
-      "start_kg": 50
-    },
-    "cut": {
-      "materials": [
+        "CUT-CLS",
         "CUT-VAN",
         "CUT-HAZ",
         "CUT-COC",
         "CUT-HAZ-MINI"
       ],
       "centers": [
-        "WC-CUT-01"
+        "WC-FIL-01"
       ],
-      "handling_seconds": 90,
-      "handling": "Workers deliver reserved components and return completed product to wafer stock.",
+      "handling_seconds": 120,
+      "handling": "Carts bring wafer sheets and cream from stock. Four packers put the cut fingers into crates; a cart takes six crates back to stock once the filled-crate stacks are 80 % full.",
       "start_kg": 50
     },
-    "cool": {
+    "temper": {
       "materials": [
-        "COOLED-1001",
-        "COOLED-1002",
-        "COOLED-1003",
-        "COOLED-1004",
-        "COOLED-1005",
-        "COOLED-2001",
-        "COOLED-2002",
-        "COOLED-2003"
+        "TEMPERED-1001",
+        "TEMPERED-1002",
+        "TEMPERED-1003",
+        "TEMPERED-1004",
+        "TEMPERED-1005"
       ],
       "centers": [
-        "WC-CLG-01"
+        "WC-TMP-01"
       ],
-      "handling_seconds": 210,
-      "handling": "Workers deliver reserved components and return completed product to wafer stock.",
+      "handling_seconds": 60,
+      "batch_handling_seconds": 60,
+      "handling": "The material handler stages coating blocks; workers charge the melter. Tempered coating is pumped to the enrober tanks."
+    },
+    "coat": {
+      "materials": [
+        "COATED-1001",
+        "COATED-1002",
+        "COATED-1003",
+        "COATED-1004",
+        "COATED-1005",
+        "COATED-2001",
+        "COATED-2002",
+        "COATED-2003"
+      ],
+      "centers": [
+        "WC-COL-01",
+        "WC-COL-02"
+      ],
+      "handling_seconds": 120,
+      "handling": "Carts bring fingers from stock. Coating is pumped from the kitchen. Four packers lay the coated wafers in pans on rack trolleys; a cart takes six pans back to stock once the trolleys are 80 % full.",
       "start_kg": 50
+    },
+    "pack": {
+      "materials": [
+        "FERT"
+      ],
+      "centers": [
+        "WC-PKG-01",
+        "WC-PKG-02",
+        "WC-PKG-03",
+        "WC-PKG-04",
+        "WC-PKG-05"
+      ],
+      "handling_seconds": 120,
+      "handling": "Carts bring coated wafers to packaging. The forklift receives the pallet.",
+      "start_kg": 25
     },
     "gum_mix": {
       "materials": [

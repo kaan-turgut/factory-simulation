@@ -12,14 +12,14 @@ A playable 3D chocolate wafer factory built with **Godot 4.7.2** and GDScript. R
 1. Install and open the standard edition of [Godot 4.7.2](https://godotengine.org/download/archive/4.7.2-stable/).
 2. In Godot's Project Manager, choose **Import**, select this folder's `project.godot`, then choose **Import & Edit**.
 3. Press **F5** or click **Run Project** in the upper-right corner of the editor. The opening page appears. Name a **new simulation instance** and choose **Create and open**, or choose **Continue** next to one you saved earlier. **Rename** changes a saved instance's name, and **Delete** removes one for good after a confirmation. The factory opens paused, with the instance name in the header.
-4. Choose **20×** and open **ERP** in the bottom-right corner, or press **E**. In **Material Requirements Planning**, choose **Create demand**. For a first run, use **FG-1001**, **10 shipping boxes**, and a due time **one simulated hour** ahead.
-5. Run MRP and enable **Proposals only**. Select each **Production proposal** and choose **Convert proposal**. Accept or edit its quantity, version, and start. This puts a planned order on **Detailed Scheduling**. Return to MRP for the next proposal. If ingredients are short, convert the relevant purchase proposal and wait for the receipt in **Procurement**.
-6. Release orders as their components arrive. The sequence is **DOUGH-01** → **RAW-01** → **BAKED-01** → **COATED-1001** → **COOLED-1001** → **FG-1001**. Release dough first and click **Play simulation**. Once dough has been received at the deck, release raw wafers. Continue with the other orders as their input stock arrives. A released order waits for its scheduled start. To automate release, turn on **Auto Release** in the ChocoERP header and play the simulation.
+4. Choose **20×** and open **ERP** in the bottom-right corner, or press **E**. In **Demand Management**, choose **Create demand**. For a first run, use **FG-1001**, **10 shipping boxes**, and a due time **one simulated hour** ahead. The page lists every demand with its received boxes, linked production orders and status (Open, Planned, Ordered, In production, Met, Met late or Overdue). Received boxes cover the earliest-due demand of the same product first.
+5. In **Material Requirements Planning**, run MRP and enable **Proposals only**. Select each **Production proposal** and choose **Convert proposal**. Accept or edit its quantity, version, and start. This puts a planned order on **Detailed Scheduling**. Return to MRP for the next proposal. If ingredients are short, convert the relevant purchase proposal and wait for the receipt in **Procurement**.
+6. Release orders as their components arrive. The sequence is **BATTER-01** and **CREAM-COC** → **BAKED-01** → **CUT-CLS** → **TEMPERED-1001** → **COATED-1001** → **FG-1001**. Release batter and cream first and click **Play simulation**. Baking starts once the first batter reaches the holding tank; each later stage can start on the first lot of its input. A released order waits for its scheduled start. To automate release, turn on **Auto Release** in the ChocoERP header and play the simulation.
 7. Close ERP to follow the crew and carts. A forklift receipt puts the finished pallets in the warehouse. Select a pallet to see its SKU and order. **Dispatch one** and **Dispatch all** free warehouse slots. Use **Save** in ChocoERP before stopping a run from the editor. The **Main menu** button in the bottom bar saves the instance and returns to the opening page, after asking first.
 
 The game defaults to a 30 FPS rendering cap and redraws the view as needed. The simulation runs on fixed quarter-second ticks.
 
-Zoom in on the cream spreader, wafer cutter, cooling tunnel, and packaging lines to see their rollers, cutting head, fans, and sealing equipment move during production. The raw-material room is in the rear-left corner and measures 31 × 35 m. The finished-goods room is in the rear-right corner and measures 32 × 35 m. Both have 6 m racks and a front shutter that opens for approaching traffic. A dedicated material handler uses a manual pallet jack to bring supplies from the raw-material room to the stations. Ingredient sacks and packaging cartons appear on the jack while their shipment is in transit. The forklift carries pallets from the palletizer along the production aisle and the east side to one of 24 ground-level pallet positions. Capacity is fixed by the rack layout, and the upper tiers are visual.
+Zoom in on the wafer room to see the baking lines' burners glow and their sheet coolers turn, the filling line's spreader, book cooler, cutter and its four packers filling crates, the enrober curtain and cooling tunnels, and the packaging lines' sealing jaws move during production. The raw-material room is at the west end of the building and measures 39 × 30 m. The finished-goods room is at the east end and measures 43 × 29 m. Both have 6 m racks and a shutter onto the main hall that opens for approaching traffic. A dedicated material handler uses a manual pallet jack to bring supplies from the raw-material room to the stations. Ingredient sacks and packaging cartons appear on the jack while their shipment is in transit. The forklift carries pallets from the palletizer out through the packaging room's wide door, along the main hall and into the finished-goods room, to one of 96 rack positions (24 ground positions on four levels).
 
 ## Controls
 
@@ -44,11 +44,11 @@ Zoom in on the cream spreader, wafer cutter, cooling tunnel, and packaging lines
 | Cmd+Z / Cmd+Shift+Z | Undo / redo a layout change on macOS. Use Ctrl on other systems. |
 | Esc or × | Cancel placement or close the inspector |
 
-Use an inspector slider, or type a number and press **Enter**. The factory starts with four floor workers. Older saves using the original two-worker setting gain two workers when loaded. Crew and cart counts change as soon as no order is running, or at once if the line is idle. Product packaging comes from the order's frozen specification.
+Use an inspector slider, or type a number and press **Enter**. The factory starts with nine floor workers. Crew and cart counts change as soon as no order is running, or at once if the line is idle. Product packaging comes from the order's frozen specification.
 
 ## Using the factory grid
 
-Hover over the floor or mezzanine to read the cell's X and Z coordinates and elevation. Select an object to see its occupied area. For fixed equipment, the solid outline marks the footprint and the dashed outline marks any additional operating clearance.
+Hover over the floor to read the cell's X and Z coordinates. Select an object to see its occupied area. For fixed equipment, the solid outline marks the footprint and the dashed outline marks any additional operating clearance.
 
 ### Build Mode
 
@@ -57,17 +57,15 @@ Hover over the floor or mezzanine to read the cell's X and Z coordinates and ele
 3. Use **Undo** or **Redo** to revisit the last 32 confirmed edits. Click **Save Layout** to reuse the arrangement. **Load Layout** reads that file, and **Default** restores the master-data positions.
 4. Exit with **B**, then press **Play** to resume.
 
-The editor waits for active production and transport jobs to finish. An occupied finished-goods warehouse can move after dispatch. The extruder moves with the elevated hopper under the fixed mezzanine. Packaging, Packaging WIP, and palletizing move together to retain their connections. The raw and wafer stock warehouses, mezzanine structure, and parking bays are fixed.
+The editor waits for active production and transport jobs to finish. An occupied finished-goods warehouse can move after dispatch. Packaging, Packaging WIP, and palletizing move together to retain their connections. The raw-material and semi-finished stores and the parking bays are fixed.
 
-Equipment can move along both floor axes. Workers, tray carts, and the material handler can take short detours from their main aisles to reach docks. On the default floor plan, move **Coater 02** to **X 58, Z 27** to place it behind the cooling tunnel, off the cart aisle.
+Equipment can move along both floor axes. Workers, tray carts, and the material handler can take short detours from their main aisles to reach docks. Equipment stays inside its room: a footprint may not cross a room wall or stand in the main hall. On the default floor plan the east end of the wafer room's rear row (from **X 113**) is free.
 
 **Save Layout** writes only IDs, grid cells, and orientations to `user://factory_layout.json`. On macOS this is `~/Library/Application Support/Godot/app_userdata/Chicoletti Van Miller/factory_layout.json`. A new simulation instance uses the saved layout if it validates. A saved instance keeps its own placements unless there is a newer saved layout and the instance is safe to edit. Otherwise **Load Layout** can apply it once production is idle. The ERP **Save** button also includes the current placements in the operational save.
 
 ### Defining a floor plan
 
-The origin is the building's front-left interior corner. Grid X increases to the right, grid Z increases toward the rear, and Y is elevation. Each cell is 1 × 1 m. The default factory is 120 m wide by 75 m deep. The cart, walk, supply and forklift lanes are the `lanes` entry of the layout file, as grid Z values. `reserved` lists cells that stay clear for aisles and the forklift run. Both ovens and both coaters sit on the production side of the cart aisle. Change `size` in the layout file or set the **Building Cells** override on the **Factory** scene root. Leave the override at zero to use the file. The warehouse anchors follow the rear wall when a building size override is used, and the layout validator checks the resulting transport routes.
-
-Older saves load into the rear-warehouse plan when the rooms and routes fit alongside their saved equipment. Existing pallets keep their slot numbers and the material handler and forklift resume their tasks against the new docks. A customized layout that conflicts with the new rooms keeps its previous layout.
+The origin is the building's front-left interior corner. Grid X increases to the right, grid Z increases toward the rear, and Y is elevation. Each cell is 1 × 1 m. The default factory is 192 m wide by 72 m deep. The cart, walk, supply and forklift lanes are the `lanes` entry of the layout file, as grid Z values in the main hall; `hall` gives the hall's Z span. `reserved` lists cells that stay clear: the main hall and the staff block. `rooms` lists the walled rooms with their walls, doors and own aisle (see DEVELOPMENT.md). Change `size` in the layout file or set the **Building Cells** override on the **Factory** scene root. Leave the override at zero to use the file. The warehouse anchors follow the rear wall when a building size override is used, and the layout validator checks the resulting transport routes.
 
 The definitions live in `master_data/factory_layout.json`. The example below has a 4 × 2 cell footprint, a height of 2.2 m, and a 90° orientation. Its rotated footprint occupies X cells 20–21 and Z cells 14–17.
 
@@ -82,19 +80,19 @@ The definitions live in `master_data/factory_layout.json`. The example below has
 
 The example illustrates layout syntax. Actual work centers need an implemented machine and the ports required by their operation.
 
-The clearance values are left, front, right, and rear in the object's unrotated orientation. Port offsets use local meters from the footprint center, with positive Z toward the rear. Both clearances and ports rotate with the object. To specify an elevated object, use the platform's elevation, such as `3.5`, and keep its footprint and clearance within the deck.
+The clearance values are left, front, right, and rear in the object's unrotated orientation. Port offsets use local meters from the footprint center, with positive Z toward the rear. Both clearances and ports rotate with the object.
 
 For conversion, `layout.grid.to_world(Vector2(20.5, 14.5))` returns the center of cell `(20, 14)` on the ground floor. `layout.grid.cell_at(world_position)` maps a world position back to its cell. Internally, rearward grid Z maps to negative Godot world Z. Workers and vehicles use continuous meter coordinates between connection points.
 
 ## ChocoERP
 
-- **Materials and BOMs.** Seventeen finished products ship with fictional demonstration recipes across classic coated wafers, filled wafers and chewing gum. The material master distinguishes kilograms from eaches, consumer packs from shipping boxes, and boxes from pallets. Hierarchical BOM edits affect future planning. Executable stage BOMs must fit the physical process and preserve food mass.
-- **Production Orders.** Select a manufactured material, quantity, work center, and simulated start. Use kilograms for dough and wafer stock, and shipping boxes for finished goods. **Check stock** lists immediate component shortages. **Component inventory** opens the relevant stock report. **Peg supply** links an upstream order to a downstream BOM requirement. **Supply orders** opens the linked documents. Release checks physical stock and freezes the route, BOM, and technical parameters. Released orders can be cancelled before commitment. Completed orders can close.
+- **Materials and BOMs.** Twenty-one finished products ship with fictional demonstration recipes across coated and filled wafers, chewing gum and panned nuts. The material master distinguishes kilograms from eaches, consumer packs from shipping boxes, and boxes from pallets. Hierarchical BOM edits affect future planning. Executable stage BOMs must fit the physical process and preserve food mass.
+- **Production Orders.** Select a manufactured material, quantity, work center, and simulated start. Use kilograms for batter, wafer and coating stock, and shipping boxes for finished goods. **Check stock** lists immediate component shortages. **Component inventory** opens the relevant stock report. **Peg supply** links an upstream order to a downstream BOM requirement. **Supply orders** opens the linked documents. Release checks physical stock and freezes the route, BOM, and technical parameters. Released orders can be cancelled before commitment. Completed orders can close.
 - **MRP.** Planning nets unreserved stock, purchase receipts, scheduled stage output and firmed planned orders level by level. It creates numbered planned orders (**PLO-…**) for manufactured material and purchase requisitions for bought material, then flags exceptions. See *MRP workspace* below.
-- **Inventory.** The material handler brings purchased supplies by pallet jack from **RM-WH**. Prepared dough is received into **SFG-DECK**. Workers move wafers and cream through **SFG-WH** by cart. The inventory report also shows controlled **WIP**, the packaging bay, and **FG-WH**. Goods movements link stock issues and receipts to their orders.
+- **Inventory.** The material handler brings purchased supplies by pallet jack from **RM-WH** to the stations' staging points (**BATTER-IN** at the batter mixer, **TEMPER-IN** at the coating kitchen). Batter and tempered coating never travel by cart: they are pumped into **BATTER-TANK** (600 kg) and **COAT-TANK** (900 kg) and piped to the lines. Workers move wafer sheets, cream, fingers and coated wafers through **SFG-WH** by cart. The inventory report also shows controlled **WIP**, the packaging bay, and **FG-WH**. Goods movements link stock issues and receipts to their orders.
 - **Raw-material warehouse capacity.** **RM-WH** has **90 pallet positions**: 5 high-bay racks × 3 bays × 3 storage levels × 2 pallets. Every racked material occupies whole positions, so a part-full pallet still blocks one. Pallet sizes are in the material master, for example 1,000 kg of flour or sugar, 750 kg of coating, 600 flat shipping cartons or 5,000 empty gum bottles. Water comes from a tank, empty pallets from the pallet store, and labels from shelving, so they don't use positions.
   - A delivery is put away when it arrives, as far as free positions allow. The rest waits at the dock, and the procurement list shows **At dock**. It is put away automatically once consumption frees space, and the waiting time is recorded on the PO.
-  - Running the wafer and gum lines flat out for 24 hours (three shifts) takes about 82 positions, one day of every racked material, so the racks hold roughly a day of their production. The panned-nut line adds about 20 more (kernels, glaze, printed film and cartons), so a full-rate day of all three families no longer fits. The opening stock uses 81. Order too early or too much and trucks queue at the dock. Order too late and lines stop for material.
+  - Running the wafer and gum lines flat out for 24 hours (three shifts) takes about 82 positions, one day of every racked material, so the racks hold roughly a day of their production. The panned-nut line adds about 20 more (kernels, glaze, printed film and cartons), so a full-rate day of all three families no longer fits. The opening stock uses 84. Order too early or too much and trucks queue at the dock. Order too late and lines stop for material.
   - MRP flags requisitions and POs that will not fit when they arrive, and deliveries already waiting at the dock. The dashboard, inventory, procurement list and warehouse inspector show positions used. In 3D, the racks fill pallet by pallet: sack stacks for powders, wrapped cases for everything else.
 - **Late supplier deliveries.** Each new purchase order has a 25 % chance of arriving late. When the PO is created the simulation draws whether it will be late, how late, and when the supplier announces it. Lateness is normally distributed (mean 1, standard deviation 1, in lead times, floored at 0), so a late PO arrives at *created + (1 + lateness) × lead time*. The announcement comes at *created + U(0, 0.8) × lead time*; until then the PO shows its normal expected date, and MRP and the agent plan with that date. At the announcement the expected date moves, and **Procurement** marks the PO **Late** and shows both dates. Draws come from a seed and the PO number, so a run repeats exactly. Each new instance gets its own seed; unsaved runs and tests use seed 1. Agents change the settings with `set_supply_risk` (or `supply_risk` in a scenario) and can stop on the `po_late` event.
 - **Simulation instances.** Each instance is a separate saved run with its own name. A save holds the active catalog, schedules, release snapshots, actual progress, stock, reservations, pegging, in-flight logistics, purchases, and journal. Instances open paused. ChocoERP's **Save** writes the open instance, closing the game window saves it automatically, and **Main menu** in the bottom bar saves it and returns to the opening page. Saves live in `user://instances/`; on macOS that is `~/Library/Application Support/Godot/app_userdata/Chicoletti Van Miller/instances/`. A save from before instances existed is copied in once as **My factory**, and the original file is left in place. The project was renamed from Chocolate Works, which moved this folder; the opening page copies the saves, layout and settings from `app_userdata/Chocolate Works/` once and leaves that folder untouched.
@@ -108,7 +106,7 @@ The MRP page works like SAP's coverage monitor and stock/requirements list.
 - **Coverage list.** One line per planned material, worst exception first: lot size, safety stock, available stock, the date from which stock and firm receipts no longer cover requirements, planned orders, and the top exception. **Exceptions only** filters it. Double-click a material, or select it and click **Stock/Requirements list**.
 - **Stock/requirements list.** Dated MRP elements for one material with the running available quantity: `Stock`, `IndReq` (customer demand), `DepReq` (component need of a parent order), `PrdOrd`, `POitem`, `PlOrd.` (planned order), `PurRqs` (purchase requisition). An asterisk (`PlOrd.*`, `PurRqs*`) marks a firmed order.
 - **Planned orders persist.** Each MRP run regenerates unfirmed planned orders and keeps their numbers while the same requirement still needs them. **Firm / unfirm** fixes an order so MRP no longer changes it; it then counts as fixed supply. **Change planned order** edits quantity and start and firms the order. **Convert proposal** turns one into a production order or purchase order. **Convert all shown** converts everything visible, parents first, so pegging links automatically.
-- **Lot sizing and safety time** come from the material master (**Edit material**): `EX` lot-for-lot, `FX` fixed lot, `PB` period lot that combines requirements within a period, plus minimum, maximum and rounding values. Safety time makes supply available that much earlier than the requirement. Finished goods stay lot-for-lot because each finished order is linked to one demand. The demo combines batter, extrusion and baking needs over four simulated hours and buys flour in 25 kg steps, at least 100 kg.
+- **Lot sizing and safety time** come from the material master (**Edit material**): `EX` lot-for-lot, `FX` fixed lot, `PB` period lot that combines requirements within a period, plus minimum, maximum and rounding values. Safety time makes supply available that much earlier than the requirement. Finished goods stay lot-for-lot because each finished order is linked to one demand. The demo combines batter and baking needs over four simulated hours and buys flour in 25 kg steps, at least 100 kg.
 - **Exception messages.** *Start date in the past* (with the earliest realistic availability), *bring forward* for receipts or linked orders that finish after they are needed, *postpone* for receipts more than 30 minutes earlier than needed, *cancel* or *excess* for unneeded supply, *finishes after the pegged order starts* for supply moved too late, *below safety stock*, and *no source*. Red is urgent, amber is a warning.
 
 MRP plans with unlimited capacity, as SAP MRP does. Converting a planned order schedules it on real machine capacity, which can move it later. Run MRP again after converting to see the resulting exceptions.
@@ -117,8 +115,7 @@ MRP plans with unlimited capacity, as SAP MRP does. Converting a planned order s
 
 The stages of a product run together like one line. A stage with a start quantity (`start_kg` in `scheduling.json`) can be released once that much of its manufactured input is in stock, if the rest is covered by stock plus the unreceived output of upstream orders that are already released or running. The released order claims its full quantity, draws input from stock as the upstream stage delivers it, and shows "Waiting for input carts" whenever it runs dry. Planned intervals overlap in the same way, and each stage is planned to start early enough to have its first lot when the next one begins and to finish no later than the stage it feeds.
 
-- **Start quantities.** Baking 100 kg, coating 65 kg, cooling 50 kg, packing 25 kg, sandwiching and cutting 50 kg, and gum forming, conditioning and coating 50, 100 and 70 kg. Purchased ingredients always need their full quantity. Extrusion still waits for its whole batter, because the batter prep and the extruder share one crew.
-- **Effect.** About 960 kg of plain wafer takes 3.8 hours from first mix to last pallet instead of 8.5.
+- **Start quantities.** Baking 60 kg of batter, filling 50 kg, coating 50 kg, packing 25 kg, and gum forming, conditioning and coating 50, 100 and 70 kg. Purchased ingredients always need their full quantity. Batter mixing, cream mixing and tempering are batch stages from purchased ingredients, so they wait for their whole recipe.
 - **Release and cancel.** A second order cannot claim the same output twice. The Release message says whether the first lot or the cover from released orders is missing. An upstream order that others count on cannot be cancelled until they are.
 - **Switch.** `overlap.enabled` in `scheduling.json` turns it off for the whole catalog; scenarios and agents use `stage_overlap` and `set_stage_overlap`. Saved simulations from before this change keep the old rule, because their catalog has no overlap settings.
 - **Details.** The order detail shows the inputs still to come from upstream. MRP and the Gantt flag a first lot that arrives after the consumer starts, or a last lot after it finishes.
@@ -132,25 +129,40 @@ The stages of a product run together like one line. A stage with a start quantit
 
 ### Alternatives and shared resources
 
-Choose Oven 01 or Oven 02 for baking. Choose an eligible coater and packaging line for the material. Coater 02 supports milk, dark, and white. The prep station and extruder share the staging crew. The two ovens and the two coaters can work on separate orders concurrently, with each order retaining its own carts and buffers. One stock dock and the main cart aisle are shared.
+Choose Baking Line 01 (260 kg batter/h) or Baking Line 02 (200 kg/h) for baking, and Coating Line 01 or 02 for coating; Coating Line 02 runs milk, dark and white but not hazelnut or strawberry. The batter mixer feeds both baking lines through one tank, and the coating kitchen feeds both coating lines through one set of tanks. The two baking lines and the two coating lines can work on separate orders concurrently. One SFG dock and the main cart aisle are shared.
 
-**Routing Master** lists stage assignments alongside the WAFER-01 through WAFER-04 templates used by legacy combined-route saves. Current orders execute a single stage with a selected work center and frozen parameters. Finished goods have a separate production version for each eligible packaging line. **Show route** highlights the selected order’s assigned equipment.
+**Routing Master** lists the stage routings; each has a single operation. Orders execute one stage with a selected work center and frozen parameters. Finished goods have a separate production version for each eligible packaging line. **Show route** highlights the selected order's assigned equipment.
 
-## Filled-wafer production
+## Wafer production
 
-In **Material Requirements Planning**, choose **Load filled-wafer example** to add 48 cartons of milk chocolate vanilla cream, 60 cartons of uncoated vanilla, and 120 cartons of dark chocolate hazelnut cream. The demand dates put hazelnut last on shared equipment. For a shorter run, create demand for four cartons of **FG-2001** instead. Run MRP, convert the production and purchase proposals, then release the planned orders as stock becomes available. **Auto Release** handles those releases while the simulation runs. Dispatch pallets as warehouse space fills.
+All ten wafer products share one process, laid out like a real wafer plant in the **wafer and cream room**:
 
-| Product | Additional processing | Packaging |
-| --- | --- | --- |
-| FG-2001 Milk Chocolate Vanilla Cream Wafer | Vanilla cream, sandwiching, cutting, milk coating, cooling | Line 01 or 02 |
-| FG-2002 Dark Chocolate Hazelnut Cream Wafer | Hazelnut cream, sandwiching, cutting, dark coating, cooling | Line 01 or 02 |
-| FG-2003 White Chocolate Cocoa Cream Wafer | Cocoa cream, sandwiching, cutting, white coating, cooling | Line 01 or 02 |
-| FG-2004 Vanilla Cream Wafer — Uncoated | Vanilla cream, sandwiching, cutting | Line 01 or 02 |
-| FG-2005 Mini Hazelnut Wafer Bites | Hazelnut cream, sandwiching, mini cutting | Line 02 |
+| Stage | Equipment | Model | What happens |
+| --- | --- | --- | --- |
+| **batter** (BATTER-01) | Batter Mixer (WC-BAT-01) | 150 kg batch, 4 min | Flour, water, oil, lecithin, soda and salt from the BATTER-IN staging point are mixed and pumped into the 600 kg stirred **batter tank**. A batch that does not fit waits in the mixer ("Waiting for tank space"). |
+| **bake** (BAKED-01) | Baking Line 01 / 02 (WC-WBL-01/02) | Inline, 260 / 200 kg batter/h, 4–4½ min in the oven | A tong oven bakes the batter pumped from the tank into flat sheets, which pass a sheet cooler. Half the batter mass leaves as water vapour (yield 0.5, posted as scrap). Carts take the cooled sheets to SFG-WH. |
+| **cream** (CREAM-VAN/HAZ/COC) | Cream Mixer (WC-CRM-01) | 55 kg batch | Unchanged: the mixed cream is carted to SFG-WH. |
+| **fill** (CUT-…) | Filling Line (WC-FIL-01) | Inline, 520 kg/h (mini bites 480) | The spreader layers sheets and cream into books, the book cooler sets the cream, and the cutter makes 20 g fingers or 5 g bites. Four packers, two a side, put them into 7.5 kg crates; full crates are stacked at the end of the line (24 crates). A cart is called at 80 % and takes six crates; if the stacks fill up, the line stops. Edge trim (6 %, 8 % for bites) is scrap; there is no rework. |
+| **temper** (TEMPERED-…) | Coating Kitchen (WC-TMP-01) | 100 kg batch, 5 min | Coating blocks from the TEMPER-IN staging point are melted and tempered, then pumped into the 900 kg heated **coating tanks**. |
+| **coat** (COATED-…) | Coating Line 01 / 02 (WC-COL-01/02) | Inline, 300–420 kg/h, 7½ min | The enrober coats the fingers with chocolate piped from the kitchen; the cooling tunnel sets it. Four packers lay the bars in 7.5 kg pans and slide them into two rack trolleys (16 pans); a cart is called at 13 pans and takes six to SFG-WH. The line stops when both trolleys are full. |
+| **pack** | Packaging Line 01 / 02 | Cartons/h | As before. |
 
-Cream has its own mixer order and stock receipt. Sandwiching reserves both baked wafers and the recipe's exact cream. Coated wafers, including the original five flavors, need an independent cooling order before packaging. Uncoated products reserve cut wafer stock. The new machines are selectable and movable in Build Mode.
+Inline lines (`line` model) have a feed rate, a hold-up (`internal_kg`) and a residence time: the first product leaves one residence time after the feed starts, then output follows the feed. Batter and tempered coating are never carried by cart.
 
-The modeled cutter makes 20 g fingers and 5 g mini bites. Filled wafers use four coated fingers or five uncoated fingers per 100 g pack. A 50 g mini pouch holds ten bites. ERP tracks retail film in wrapper equivalents and consumes it with each completed shipping carton.
+| Product | Filling | Coating | Packaging |
+| --- | --- | --- | --- |
+| FG-1001…1005 Classic Milk, Dark, White, Hazelnut and Strawberry Chocolate Wafer | Cocoa cream (CUT-CLS) | Milk, dark, white, hazelnut, strawberry | Line 01 or 02 |
+| FG-2001 Milk Chocolate Vanilla Cream Wafer | Vanilla cream | Milk | Line 01 or 02 |
+| FG-2002 Dark Chocolate Hazelnut Cream Wafer | Hazelnut cream | Dark | Line 01 or 02 |
+| FG-2003 White Chocolate Cocoa Cream Wafer | Cocoa cream | White | Line 01 or 02 |
+| FG-2004 Vanilla Cream Wafer — Uncoated | Vanilla cream | none | Line 01 or 02 |
+| FG-2005 Mini Hazelnut Wafer Bites | Hazelnut cream, mini cut | none | Line 02 |
+
+In **Demand Management**, choose **Load example demands** to add 48 cartons of FG-2001, 60 of FG-2004 and 120 of FG-2002. For a shorter run, create demand for four cartons of **FG-2001** instead. Run MRP, convert the proposals, and turn on **Auto Release**.
+
+Filled wafers use four coated fingers or five uncoated fingers per 100 g pack. A 50 g mini pouch holds ten bites. ERP tracks retail film in wrapper equivalents and consumes it with each completed shipping carton.
+
+The baking line, batter mixer, book cooler and coating kitchen are modelled in Blender by `tools/blender/build_wafer_line.py` (output in `assets/wafer_line/`); the spreader, cutter, enrober and cooling tunnel reuse the procedural models. The old extruder, ovens, mezzanine and standalone machines are no longer on the floor plan, but their model code and assets are kept for later use.
 
 ## Chewing gum production
 
@@ -172,7 +184,7 @@ Purchased gum inputs are gum base, maltitol, xylitol, sorbitol, glucose syrup, g
 
 ## Panned nuts and dragées
 
-Roasted kernels are coated in the same three **Coating Pans** as the gum, so the two families compete for them. A **Nut Roaster** (hot-air drum, cooling sieve with stirring arms, sack-tipping station and bucket elevator) stands behind Coater 02, and a **Pouch Packer** (14-head weigher on a mezzanine over a vertical form-fill-seal machine) at the east end of the south row. The example loader also adds three nut demands.
+Roasted kernels are coated in the same three **Coating Pans** as the gum, so the two families compete for them. A **Nut Roaster** (hot-air drum, cooling sieve with stirring arms, sack-tipping station and bucket elevator) stands in the gum and nut room, and a **Pouch Packer** (14-head weigher on a mezzanine over a vertical form-fill-seal machine) in the packaging room. The example loader also adds three nut demands.
 
 | Product | Roast | Pan coating | Packaging |
 | --- | --- | --- | --- |
@@ -194,25 +206,26 @@ Open **Production Standards** to compare work centers by product, material, oper
 | Continuous | Kilograms divided by the standard kg/hour, or pieces divided by pieces/hour using the material's kg per piece |
 | Packaging | Cartons divided by cartons/hour. Physical flow uses cartons/hour × kg per carton |
 | Batch | Number of batches × (cycle + loading + unloading). Batch count uses input mass and standard batch capacity. Lots must meet the minimum batch |
+| Line | Kilograms divided by the standard feed rate, plus one residence time for the first output |
 | Cooling | Quantity divided by the lower of standard throughput and capacity-derived throughput, plus minimum residence time |
 
 The fictional cleaning rules add setup between materials. A hazelnut-to-plain transition can require extra cleaning on a shared work center.
 
-In a new simulation instance, ovens use about two minutes per batch and receive 1 kg of baked wafer for every 2 kg of wet sheets. The journal records the difference as evaporated water under yield loss. The cooling tunnel holds coated wafers for 7½ minutes. Baking estimates include a cart-handling allowance per batch. Batter prep and extrusion include handling time proportional to the order size. These allowances describe the default layout and crew. Queues, a changed layout, and dispatch delays affect actual completion.
+Baking receives 1 kg of baked sheet for every 2 kg of batter; the journal records the difference as evaporated water under yield loss. Cutting trim is recorded the same way. The coating line's tunnel holds coated wafers for 7½ minutes. Estimates add a handling allowance per stage (and per batch for batch stages) for the default layout and crew. Queues, a changed layout, and dispatch delays affect actual completion.
 
 ## Editing master data
 
 - `materials.json`, `products.json`, and `boms.json` define the material IDs, product specs, opening balances, and multilevel recipes. An optional `planning` object on a material sets MRP lot sizing and safety time: `lot_size` (`EX`, `FX` or `PB`), `fixed_lot`, `period_seconds`, `min_lot`, `max_lot`, `rounding` and `safety_time` (simulated seconds). Carton mass and pallet mass derive from product specs. Each finished BOM uses one carton as its base and includes retail film, one carton and label, and the pallet allocation. Packaging with `packaging_role` set to `retail_wrap` uses one unit per consumer pack.
 - `routings.json` lists operation numbers and work center references. `work_centers.json` holds equipment IDs, capabilities, availability, and design limits. `production_versions.json` ties each SKU to a BOM version and routing version with lot and date limits. Dates are simulated seconds from the simulation start. A zero `valid_to` means open-ended.
 - `production_standards.json` holds native rates, batch parameters, residence limits, and yield by material, operation, and work center. Optional routing or production version references narrow applicability. `changeovers.json` defines cleaning and setup. `planning_examples.json` contains the example demand.
-- `storage_capacity.json` also limits the shared semi-finished store (`SFG-WH`, 2000 kg). Every intermediate (wafer sheets, cream, filled blocks, coated wafers, gum masses, centres and pellets, roasted kernels and panned nuts) waits there between stages. When it is full, stages that bring new material in (batter and extrusion, cream and gum mixing) keep their loaded cart at the machine and show "Waiting for SFG space", so a full store backs up the line. Stages that take their input from the store (baking, coating, cooling, spreading, cutting, later gum stages) always return their output, since holding them back could only lock the line up; they can take it about one cart over the limit. The SFG area behind the cutter holds pallet racks, shelving and floor bays that fill by kind of stock; older saves gain the larger area on load unless equipment stands in the way.
+- `storage_capacity.json` also limits the shared semi-finished store (`SFG-WH`, 2000 kg). Every intermediate (wafer sheets, cream, cut fingers, coated wafers, gum masses, centres and pellets, roasted kernels and panned nuts) waits there between stages. When it is full, stages that bring new material in (cream and gum mixing) keep their loaded cart at the machine and show "Waiting for SFG space", so a full store backs up the line. Stages that take their input from the store (baking, filling, coating, later gum stages) always return their output, since holding them back could only lock the line up; they can take it about one cart over the limit. The SFG store room holds pallet racks, shelving and floor bays that fill by kind of stock. Batter and tempered coating are in their own tanks (`BATTER-TANK` 600 kg, `COAT-TANK` 900 kg, also in `storage_capacity.json`), not in SFG-WH.
 - `scheduling.json` defines stage-to-material and work-center eligibility, handling estimates, and simulated daily availability intervals. The shipped calendar is 24/7.
 - `process_time_buffer` in `scheduling.json` (default 0.3) stretches the machine time of every planned order by that share, so ERP plans are conservative: the rate standards leave out cart handling, feeding and waiting for upstream lots. It affects planning only (MRP lead times, planned start and finish, first-lot timing), never how fast equipment runs. Scenarios can set `process_time_buffer`. Saved simulations gain it on load; their existing orders keep their dates.
 - `factory_layout.json` contains positions, footprints, ports, and the packaging WIP receiving bay. `storage_locations.json`, `suppliers.json`, and `simulation_defaults.json` contain locations, supplier offers, and operating defaults. `storage_capacity.json` sets the raw-material warehouse's pallet positions. Every purchased material in `materials.json` has a `storage` type (`rack`, `tank`, `pallet_store` or `shelf`), and racked ones a `pallet_qty` in their base unit.
 
 Keep existing identifiers stable. To add an alternative, add a routing using supported operations and existing centers. Add a production version with the matching routing and BOM version numbers. Use **Reload Standards** to read edited rate and cleaning files into a running simulation instance. Start a new instance for changes to other master-data files. Released orders keep their snapshots. A validation error reports the offending file and, where available, the record and field.
 
-Saved simulation instances preserve their active catalog and layout along with frozen orders. On first load, older saves update the original demo packaging sizes and BOMs while keeping custom sizes, frozen orders, and physical stock. Re-select the production version on an older draft order to use the current rates and BOM. Older saves open in the enlarged hall, with the warehouse shifted outward to clear the new docks. Cart and vehicle jobs are replanned from safe positions, and any coated stock left on the former conveyors is recovered into the same order’s coater outfeed. Orders already in progress from an earlier combined-route save can finish on their original assignments. Older created or released combined-route orders are held with their reservations and can be cancelled before re-planning as individual stages. To try edited files without touching any saved instance, start an unsaved run from the project directory:
+Saved simulation instances preserve their active catalog and layout along with frozen orders. Saves made before the wafer process was rebuilt (save version 10 and earlier) cannot be opened. **Continue** on one starts a fresh unsaved run instead, with a message saying the instance is outdated; delete it on the opening page and create a new one. The file itself is left untouched. To try edited files without touching any saved instance, start an unsaved run from the project directory:
 
 ```sh
 godot --path . -- --new-instance
@@ -222,62 +235,62 @@ This skips the opening page, starts from the current JSON, and saves nothing on 
 
 ## Factory layout
 
-The standard layout is a 120 × 75 m hall with one production aisle through the middle. Material flows from left to right: raw material comes in through the receiving door at the left and pallets leave by the shipping door at the right.
+The standard layout (plan `zones-v1`) is a long 192 × 72 m building. A 12 m main transfer hall runs its full length; the carts, the material handler, the forklift and the crew travel in it, and every room opens onto it through doors. Material flows from left to right: raw material comes in at the west end and pallets leave at the east end.
 
-- **North row (docks face south onto the aisle):** the ingredient deck and extruder, the two ovens, the two coaters and the cooling tunnel. The packing hall follows: Packaging Line 01 with its carton conveyor and palletizing bays, Packaging Line 02, the wallet packer and the bottle filler, all in front of the shipping door.
-- **South row (docks face north):** the cream mixer, spreader and cutter stand across the aisle from the ovens. The semi-finished stock hub follows, then the gum line (mixer, sheeter, fruit former, conditioning) and the three coating pans, which end across the aisle from the two gum packers.
-- **Cart parking** stands behind the north row, beside the machines it serves.
-- **Trunk aisle:** a wide aisle in front of both warehouse doors carries deliveries, the supply shuttle and forklifts. The forklift takes pallets from the palletizer along the production aisle, up the east side and into the shipping door.
-- **Front strip:** the 6–9 m along the front wall holds the floor markings and is free for offices, canteen, workshop and utilities.
-- **Between the warehouses:** a raw-material kitting area, the production office and QC lab, the canteen with changing room and hand-wash point, and outbound marshalling lanes in front of the finished-goods store. The maintenance workshop (a walled room with a roller door) and the empty-pallet store with forklift charging stand against the rear wall.
+- **Rear row (behind the hall):** the raw-material store (39 × 30 m); the **wafer and cream room** (84 × 30 m: rear row batter mixer, Baking Line 01 and 02, the coating kitchen and the cream mixer; front row filling line and Coating Line 01 and 02); the **gum and nut room** (68 × 30 m: gum mixer, sheeter, fruit former, conditioning, the three coating pans and the nut roaster, with its north half free).
+- **Front row (towards the car park):** the **staff block** (production office, canteen, QC lab, maintenance workshop, changing and hygiene room opening onto the hall, and a reception lobby); the **SFG store room** (28 × 30 m) with the semi-finished stock hub; the **packaging room** (64 × 30 m: Packaging Line 01 with its carton conveyor and palletizing bays, Packaging Line 02, the wallet packer, the bottle filler and the pouch packer, with room for more lines); the finished-goods store (43 × 29 m).
+- **Inside each process room** the machines face a room aisle from both sides, like the old production aisle. Carts and people use that aisle and the nearest door that suits their whole trip.
+- **Cart parking** is on the front edge of the main hall beside the SFG store's door, because every stage hands its output to the SFG store and collects its input there.
+- **The forklift** takes pallets out of the packaging room through its 4 m door, along the hall's forklift lane and into the finished-goods store.
 
-Green walkways link the areas. Yellow lines mark each machine's operating clearance, and boards above the rows name each department. Compressed air, cooling water and insulated hot-water pipes run on wall brackets with branch drops to valve stations. Loose cartons, opened, torn, crushed or broken down, lie around the packing and storage areas. Workers and vehicles keep their own routes; the markings and furniture are visual only and are left out wherever they would sit on a route or a machine.
+Rooms have 6.4 m insulated panel walls. Walls between the camera and what it looks at drop to a low stub, like the outer walls' cutaway. Green walkways link the areas. Yellow lines mark each machine's operating clearance, and boards above the rows name each department. Compressed air, cooling water and insulated hot-water pipes run on wall brackets with branch drops to valve stations. On the older aisle plan, loose cartons lie around the packing and storage areas; the zoned building is kept tidy. Workers and vehicles keep their own routes; the markings and furniture are visual only and are left out wherever they would sit on a route or a machine.
 
-A saved simulation instance keeps its own floor plan. Instances made before the aisle plan keep the original 120 × 100 m plan with its front-wall lanes (the file `master_data/factory_layout_legacy.json`), and **Default** restores that plan's positions for them. A saved layout file only applies to the plan it was made for. Start a new simulation instance to use the aisle plan.
+A saved simulation instance keeps its own floor plan. The older 120 × 75 m aisle plan (`master_data/factory_layout_aisle.json`) and the original 120 × 100 m plan (`master_data/factory_layout_legacy.json`) are still in the project for tests, but they were drawn for the old wafer machines and no current save uses them.
 
 ## How the factory works
 
 | Stage | What happens |
 | --- | --- |
-| Dough preparation | The material handler replenishes recipe ingredients by pallet jack. Two mezzanine workers collect sacks and deposit the prepared blend into stock at the deck. |
-| Raw wafer extrusion | The platform crew feeds reserved dough into the hopper. The extruder fills raw carts up to the order target. Floor workers carry them to the wafer stock dock for receipt. |
-| Baking | Workers load reserved raw wafers at the stock dock and push the carts to the assigned oven. Full batches and the final partial batch use the frozen cooking duration. A cooked cart returns the output to stock. |
-| Cream mixing | The material handler brings ingredients to the mixer. A floor worker loads each batch, and a worker carts the mixed cream to wafer stock. |
-| Sandwiching and cutting | Carts deliver baked wafers and cream separately. The spreader forms blocks, and the cutter makes fingers or bites in separate orders. |
-| Coating | Workers deliver baked or cut wafers from the stock dock to the selected coater. The material handler delivers coating ingredients. Workers collect the coated wafers in purple tray carts for receipt back into stock. |
-| Cooling | A cart brings coated stock to the tunnel. Its internal capacity, throughput, and residence time determine when cooled wafers can leave. |
+| Batter mixing | The material handler stages ingredients at BATTER-IN by pallet jack. Each batch is pumped into the batter tank. |
+| Baking | The baking line draws batter from the tank at its feed rate. A worker takes the cooled sheets from the sheet cooler to SFG-WH by cart. |
+| Cream mixing | The material handler brings ingredients to the mixer. A floor worker loads each batch, and a worker carts the mixed cream to SFG-WH. |
+| Filling and cutting | Carts bring sheets and cream from SFG-WH to the filling line's infeed. Packers fill crates at the outfeed; a cart is called when the crate stacks are 80 % full and takes six crates back. |
+| Tempering | The material handler stages coating blocks at TEMPER-IN. Each melt is pumped into the coating tanks. |
+| Coating | Carts bring fingers to the coating line; the enrober takes chocolate from the tanks. Coated, cooled wafers go back to SFG-WH by cart. |
 | Packaging and pallets | Line 01 receives carts through **Packaging WIP** and feeds palletizing by conveyor. Line 02 sends boxed wafers to the same palletizing area by worker cart. |
 | Forklift and warehouse | The forklift reserves an open storage slot, drives to the pallet, picks it up, and unloads. The warehouse receipt completes the finished order. Full storage delays the order and may block packaging. |
 
 ### Crew speed
 
-The crew speeds are normal unladen walking: **1.4 m/s** (5 km/h) for the floor crew, the platform crew and the material handler. Load slows people down by the mass they move, so a sack in both arms (25 kg) is about 1.1 m/s, a loaded wafer cart about 1.0 m/s and a loaded pallet jack about 0.85 m/s. The floor and platform speeds are still editable in the crew inspector, and the slowdown applies on top of them. A worker's stride animation follows the speed they actually move at. Saves from before this change that still have the old 2.4 and 1.8 m/s defaults are moved to 1.4 m/s once when loaded. The forklift is unchanged at 4.2 m/s.
+The crew speeds are normal unladen walking: **1.4 m/s** (5 km/h) for the floor crew and the material handler. Load slows people down by the mass they move, so a sack in both arms (25 kg) is about 1.1 m/s, a loaded wafer cart about 1.0 m/s and a loaded pallet jack about 0.85 m/s. The floor speed is editable in the crew inspector, and the slowdown applies on top of it. A worker's stride animation follows the speed they actually move at. The forklift drives at 4.2 m/s.
 
-The default floor crew has four workers, two raw carts, and two cooked carts. Raw carts hold 50 kg and cooked carts hold 45 kg. Oven 01 starts at 75 kg and 36 seconds per batch. Oven 02 starts at 60 kg and 42 seconds per batch. The five classic wafer flavors use 100 g consumer packs, 50 packs per 5 kg shipping box, and eight boxes per 40 kg full pallet. Two coated carts start at 24 kg each, and Packaging WIP starts at 60 kg. Select **Packaging WIP** to change capacity, inspect its receiving dock, or open the **PACK-WIP** inventory in ChocoERP.
+The default floor crew has nine workers, four wafer carts of 45 kg and four coated carts of 24 kg. The classic wafers use 100 g consumer packs, 50 packs per 5 kg shipping box, and eight boxes per 40 kg full pallet. Packaging WIP starts at 60 kg. Select **Packaging WIP** to change capacity, inspect its receiving dock, or open the **PACK-WIP** inventory in ChocoERP.
 
-Production rates use kilograms, pieces, or cartons per simulated hour, or timed batch cycles. The engine advances in fixed quarter-second ticks, including travel and handling. Ingredient supply comes from opening stock and purchasing. Coating adds the actual chocolate consumed. Any standard yield loss is recorded as scrap. The mass ledger includes material in sacks being carried, every buffer and cart, the oven, partial cartons, pallets on the floor and forklift, and dispatched stock.
+Production rates use kilograms, pieces, or cartons per simulated hour, or timed batch cycles. The engine advances in fixed quarter-second ticks, including travel and handling. Ingredient supply comes from opening stock and purchasing. Coating adds the actual chocolate consumed. Any standard yield loss is recorded as scrap. The mass ledger includes material in sacks being carried, the tanks, every line's hold-up, buffer and cart, partial cartons, pallets on the floor and forklift, and dispatched stock.
 
-Capacity reductions must cover current stock and any incoming reservations. An oven batch's capacity is locked through cooking and unloading. Movement speeds can change while the simulation runs. Technical settings on an idle work center apply to future releases. Released orders keep the parameters they reserved. The forklift uses marked waypoints, and cart moves reserve the shared aisle one at a time. People use fixed pedestrian approaches and can pass one another.
+Capacity reductions must cover current stock and any incoming reservations. Movement speeds can change while the simulation runs. Technical settings on an idle work center apply to future releases. Released orders keep the parameters they reserved. The forklift uses marked waypoints, and cart moves reserve the shared aisle one at a time. People use fixed pedestrian approaches and can pass one another.
 
 ### Day and night
 
-The light follows the simulation clock, not your wall clock. **SIM TIME 00:00:00 is 06:00 in the morning**, so a new run starts just after sunrise, and SIM TIME 18:00:00 is midnight. Over each simulated 24 hours the sun rises at about 05:15, crosses the sky and sets at about 19:45; dawn and dusk are warm, and at night the sky goes dark blue. At night the hall is lit by an even, cool white light like fluorescent fittings, while the grounds outside go dark apart from the street lights and the lit gatehouse windows. The cycle stops when the simulation is paused and runs 60 times faster at 60×. It changes nothing in production. The colours, times and brightness are one table at the top of `world/day_night.gd`.
+The simulation clock is a time of day: **every run starts at 08:00 on day 1**, and the **TIME OF DAY** card in the top bar shows the clock with the day under it. ERP dates read the same way (`D1 08:00:00`; day 2 begins at midnight, so day 1 is 16 hours long). Wherever the ERP asks for a start time, type `D2 10:30`, or `10:30` for the next 10:30; a plain number is still read as minutes since the run started. Work-center calendars in `scheduling.json` are times of day too. The light follows this clock, not your wall clock, so a new run starts in morning light. Over each simulated 24 hours the sun rises at about 05:15, crosses the sky and sets at about 19:45; dawn and dusk are warm, and at night the sky goes dark blue. At night the hall is lit by an even, cool white light like fluorescent fittings, while the grounds outside go dark apart from the street lights and the lit gatehouse windows. The cycle stops when the simulation is paused and runs 60 times faster at 60×. It changes nothing in production. The colours, times and brightness are one table at the top of `world/day_night.gd`.
 
 ## AI planning agent (headless)
 
 An AI agent can plan and run the factory without the game window and without clicking through the ERP. It calls the same ERP functions as the terminal buttons, so it plays by the same rules as a human planner.
 
 - `agent/agent_api.gd` turns JSON commands into ERP actions and returns compact observations: status, stock, orders, demands, the schedule, work-center time breakdowns, MRP proposals and a score.
-- `agent/work_center_monitor.gd` records how long each work center spends working, in setup, starved, blocked, handling oven loads, or without work. These shares are the main evidence for bottleneck analysis. It only reads simulation state.
+- `agent/work_center_monitor.gd` records how long each work center spends working, in setup, starved, blocked (for example waiting for tank space), or without work. These shares are the main evidence for bottleneck analysis. It only reads simulation state.
 - `agent/server.gd` serves those commands as one JSON object per line over TCP on 127.0.0.1.
 - `agent/mcp_bridge.py` starts the server and exposes each command as an MCP tool named `factory_<command>`. It needs only Python 3 and has no packages to install.
 - `scenarios/*.json` set up a simulation run: demands, stock adjustments, operating factors (50–120%), MRP `planning` settings per material, `raw_warehouse_positions`, auto-release and a horizon. `evaluator_notes` is never returned to the agent, but an agent with file access could read it. For blind tests, keep scenarios with answers outside the agent's reach.
 
 MRP commands mirror the MRP workspace: `run_mrp` returns numbered planned orders, exceptions and coverage, `mrp_material` returns one material's stock/requirements list, and `convert_all`, `firm_planned_order`, `change_planned_order` and `set_planning` act on them.
 
-Time only moves when the agent calls `advance` or `run_until`. `run_until` stops at events such as a completed order, a received purchase, a supplier's late-delivery notice (`po_late`) or a missed due date. A 12-hour run simulates in a few seconds. `snapshot` and `restore` keep whole simulation states in memory, so an agent can test a change and then rewind. Runs are deterministic: late supplier deliveries are drawn from a seed (`set_supply_risk`), so the same seed and actions repeat exactly.
+**Agents do not control time.** Whenever agents are connected, through the headless server or the visible game, time runs on its own at 5 simulated seconds per real second (`AgentAPI.AGENT_SPEED`). It never pauses, and a 12-hour run takes 2.4 real hours. The factory keeps moving while an agent thinks, as a real one would. Agents are not offered `advance`, `run_until`, `snapshot`, `restore` or `load_scenario`, and the server refuses them if sent. You choose the scenario when you start the server or the game (`--scenario`). Agents see what happened with `events`, which takes a `since` time and returns releases, starts, completions, received and late purchases (`po_late`), met demands and missed due dates. Late supplier deliveries are still drawn from a seed (`set_supply_risk`). Runs do not repeat exactly, though, because the agents' thinking time decides when their actions land.
 
-**With Claude Code.** `.mcp.json` registers the bridge as the `chicoletti-van-miller` server. Open Claude Code in this folder, approve the server, and ask, for example: *Load res://scenarios/constrained_12h.json, plan the run, run it to the horizon, and report the bottlenecks with evidence and recommendations.* Set `GODOT_BIN` if Godot is not in `/Applications`.
+Tests and dev tools that build `AgentAPI` directly keep the old unlocked clock: `advance` and `run_until` simulate instantly and deterministically, and `snapshot`/`restore` allow what-if replays.
+
+**With Claude Code.** `.mcp.json` registers the bridge as the `chicoletti-van-miller` server. To start a scenario, add `"--scenario", "res://scenarios/constrained_12h.json"` to its `args`. Open Claude Code in this folder, approve the server, and ask, for example: *Plan the run, watch it, and report the bottlenecks with evidence and recommendations.* Set `GODOT_BIN` if Godot is not in `/Applications`.
 
 **Without MCP.** Start the server and send lines with any language:
 
@@ -287,15 +300,15 @@ godot --headless --path . --script res://agent/server.gd -- --port 8765 --scenar
 
 ```json
 {"cmd": "run_mrp", "args": {}}
-{"cmd": "run_until", "args": {"max_seconds": 3600, "stop_on": ["order_completed"]}}
+{"cmd": "events", "args": {"since": 600}}
 ```
 
-Send `{"cmd": "describe"}` for the full command list and `{"cmd": "shutdown"}` to stop. `python3 agent/mcp_bridge.py --connect 8765` attaches the MCP bridge to a server that is already running.
+The clock starts when the server prints `AGENT_SERVER_READY`. Send `{"cmd": "describe"}` for the command list and the clock, and `{"cmd": "shutdown"}` to stop. `python3 agent/mcp_bridge.py --connect 8765` attaches the MCP bridge to a server that is already running.
 
 **Watch the agent live.** Start the game with an agent port and point the bridge at it:
 
 ```sh
-godot --path . -- --agent-port 8765
+godot --path . -- --agent-port 8765 --scenario res://scenarios/filled_wafer_12h.json
 ```
 
 ```sh
@@ -304,9 +317,8 @@ python3 agent/mcp_bridge.py --connect 8765
 
 In Claude Code, change the `chicoletti-van-miller` entry in `.mcp.json` to `"args": ["agent/mcp_bridge.py", "--connect", "8765"]`, start the game first, then start the agent. The agent then plans the simulation you are looking at, and the ERP terminal shows its orders as it creates them.
 
-- Time commands play the simulation on screen and reply when the simulated time has passed, so they take real time: simulated seconds divided by the speed. The agent can choose 1×, 5×, 20× or the new 60× with `set_speed`. One simulated hour takes a minute at 60×.
-- After each time command the game pauses again until the agent's next move. You can pause, play, change speed, move the camera and open ERP at any time. Your own ERP actions change the same simulation the agent is running.
-- `load_scenario` replaces the simulation on screen. `restore` rewinds the view to a snapshot. `run_until` can overshoot its stop by up to one frame of simulated time.
+- The game plays at 5× from the moment the link opens. Play, Pause, the speed buttons, Space, the ERP's pause button and Build Mode (which pauses) are disabled. You can still move the camera, inspect machines and open ERP. Your own ERP actions change the same simulation the agents are running.
+- Without `--scenario`, the game starts the default fresh run.
 - With an agent port open, the game skips the opening page and runs an unsaved simulation, and closing the window saves nothing, so an agent never overwrites your instances. To keep its run, the agent calls `save_instance` with a name; the run then appears on the opening page, ready to continue.
 
 Current limits: the agent controls planning, purchasing and release. It cannot edit the layout, crews or master data. The simulation has no breakdowns or random variability yet.
@@ -322,8 +334,9 @@ Current limits: the agent controls planning, purchasing and release. It cannot e
 | `master_data/` | Editable JSON master definitions and initial floor plan |
 | `world/` | Primitive models, motion interpolation, camera, and picking |
 | `assets/characters/` | Worker models and animations (free CC0 assets, see `CREDITS.md`) |
+| `assets/wafer_line/` | Batter mixer, baking line, book cooler and coating kitchen (original, built in Blender) |
 | `assets/nuts/` | Nut roaster, pouch packer, retail pouches and panned pieces (original, built in Blender) and their prints |
-| `tools/blender/` | Blender scripts that build the worker models, prop sets and the nut line models |
+| `tools/blender/` | Blender scripts that build the worker models, prop sets, the wafer line and the nut line models |
 | `tools/nuts/`, `tools/cartons/` | Pouch prints, nameplates and shipping-carton art |
 | `ui/` | ChocoERP, overview, transport controls, and context-sensitive inspector |
 | `agent/` | Headless JSON and MCP interface for AI planning agents |
@@ -337,7 +350,7 @@ Run these commands from the project folder with the Godot executable on your PAT
 ```sh
 godot --headless --path . --editor --import --quit
 godot --headless --path . --script res://tests/factory_grid_test.gd
-godot --headless --path . --script res://tests/production_line_test.gd
+godot --headless --path . --script res://tests/wafer_line_test.gd
 godot --headless --path . --script res://tests/factory_scene_test.gd
 godot --headless --path . --script res://tests/erp_integration_test.gd
 godot --headless --path . --script res://tests/erp_scene_test.gd

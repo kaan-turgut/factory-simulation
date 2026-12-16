@@ -3,8 +3,8 @@
 
 Starts `godot --headless --script res://agent/server.gd` on a free local port, or connects with
 --connect PORT to a server that is already running: a headless server, or the visible game started
-with `-- --agent-port PORT` (live mode, where time commands play the simulation on screen). Reads the
-command list from the server's `describe` reply and exposes each command as an MCP tool named
+with `-- --agent-port PORT` (live mode, shown on screen). Either way time runs on its own at 5x and the
+agent cannot move, pause or rewind it; pick the scenario with --scenario. Reads the command list from the server's `describe` reply and exposes each command as an MCP tool named
 `factory_<command>`.
 
 Standard library only. Environment:
@@ -139,12 +139,11 @@ def serve(factory):
                 requested = message.get("params", {}).get("protocolVersion", PROTOCOL)
                 result = {"protocolVersion": requested, "capabilities": {"tools": {}},
                           "serverInfo": {"name": "chicoletti-van-miller", "version": "0.1.0"},
-                          "instructions": "Plan and run the Chicoletti Van Miller factory simulation. Time only moves when you call "
-                                          "factory_advance or factory_run_until. Use factory_snapshot/factory_restore for what-if tests "
-                                          "and factory_log_decision to record findings and recommendations. factory_status shows "
-                                          "mode: in live mode a person is watching the game, time commands take real time "
-                                          "(simulated seconds divided by the speed), so prefer run_until with stop events "
-                                          "and spans of an hour or less."}
+                          "instructions": "Plan and run the Chicoletti Van Miller factory simulation. Time runs on its own at "
+                                          "5 simulated seconds per real second and you cannot pause, speed up or rewind it, so the "
+                                          "factory keeps moving while you think. Use factory_events with a since time to see what "
+                                          "happened since you last looked, factory_status for the clock (now), and "
+                                          "factory_log_decision to record findings and recommendations."}
             elif method == "ping":
                 result = {}
             elif method == "tools/list":

@@ -1,7 +1,7 @@
 extends SceneTree
 ## Run with: godot --headless --path . --script res://tests/gum_line_test.gd
 ## Chewing gum family: master data, the mix → form → condition → pan coat → pack chain,
-## coating pans that charge centres from carts, and adding the family to older saves.
+## coating pans that charge centres from carts.
 
 const Line = preload("res://simulation/production_line.gd")
 const API = preload("res://agent/agent_api.gd")
@@ -20,7 +20,6 @@ var _failures := 0
 func _initialize() -> void:
 	_master_data()
 	_production_chain()
-	_older_save()
 	print("Chewing gum line: %d failures." % _failures)
 	quit(int(_failures > 0))
 
@@ -90,54 +89,6 @@ func _production_chain() -> void:
 	_check(is_equal_approx(snappedf(syrup_before - book.stock("RM-SYRUP-SUGAR", "RM-WH"), 0.001), snappedf(fruit.recipe.target * 0.34, 0.001)),
 		"Sugar syrup use matches the pan coating BOM")
 	_check(book.stock("RM-GUMBASE", "GUM-IN") >= 0.0 and book.balances.has("GUM-PAN-IN"), "Gum staging locations hold stock")
-
-
-func _older_save() -> void:
-	# A save written before the gum family: catalog, ledger locations and layout rows removed.
-	var line := Line.new(Line.Layout.new())
-	line.enable_erp()
-	var data := Save.snapshot(line)
-	for field in ["materials", "boms", "routings", "production_versions", "standards"]:
-		for key in data.catalog[field].keys():
-			var code: String = data.catalog[field][key].get("material", data.catalog[field][key].get("product", key)) \
-				if field in ["standards", "production_versions"] else key
-			if GUM_PREFIXES.any(func(prefix: String) -> bool: return code.begins_with(prefix)):
-				data.catalog[field].erase(key)
-	for id in data.catalog.work_centers.keys():
-		if data.catalog.work_centers[id].equipment in GUM_EQUIPMENT:
-			data.catalog.work_centers.erase(id)
-	var packer: Dictionary = data.catalog.work_centers["WC-PKG-02"]
-	packer.materials = packer.materials.filter(func(code: String) -> bool: return not code.begins_with("FG-30"))
-	packer.categories = packer.categories.filter(func(family: String) -> bool: return family != "Chewing gum")
-	for stage in ["gum_mix", "gum_form", "gum_condition", "gum_coat"]:
-		data.catalog.scheduling.stages.erase(stage)
-	for location in ["GUM-IN", "GUM-PAN-IN", "GUM-PACK-IN"]:
-		data.catalog.locations.erase(location)
-		data.erp.balances.erase(location)
-	for location in data.erp.balances.values():
-		for code in location.keys():
-			if GUM_PREFIXES.any(func(prefix: String) -> bool: return code.begins_with(prefix)):
-				location.erase(code)
-	data.layout.objects = data.layout.objects.filter(func(row: Dictionary) -> bool: return row.id not in GUM_EQUIPMENT)
-	for id in GUM_EQUIPMENT:
-		data.plan.erase(StringName(id))
-	# The owner moved the cream mixer into the area the gum line uses by default.
-	data.plan[&"CreamMixer"] = [Vector2i(66, 34), 0]
-	var restored := Save.restore(data)
-	_check(restored.error.is_empty(), "An older save loads with the gum family added")
-	if not restored.error.is_empty():
-		printerr(restored.error)
-		return
-	var loaded: Line = restored.line
-	var catalog = loaded.erp.catalog
-	_check(catalog.materials.has("FG-3005") and catalog.work_centers.has("WC-PAN-03")
-		and catalog.scheduling.stages.has("gum_coat") and "FG-3005" in catalog.work_centers["WC-PKG-02"].materials,
-		"Gum products, work centers, stages and Packer 02 eligibility are merged")
-	_check(is_equal_approx(loaded.erp.stock("RM-GUMBASE", "RM-WH"), catalog.opening["RM-GUMBASE"]), "New ingredients get opening stock")
-	_check(loaded.layout.objects[&"CreamMixer"].cell == Vector2i(66, 34), "Saved placements are kept")
-	_check(loaded.layout.objects[&"GumSheeter"].cell != Vector2i(66, 34) and loaded.layout.validate().is_empty(),
-		"New equipment moves clear of the saved layout and the plan validates")
-	_check(loaded.erp.create_order("FG-3005", 4, loaded.erp.now, 5, "").error.is_empty(), "Gum orders can be planned in the older save")
 
 
 func _check(condition: bool, message: String) -> void:

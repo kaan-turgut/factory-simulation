@@ -68,16 +68,283 @@ func build(parent: Node3D, layout: Layout, kit: Industrial, draw: Primitives, st
 	_green_sign.emission_energy_multiplier = 0.9
 	_collect_obstacles()
 	_safety_zones()
-	_walkways()
 	_department_signs()
-	_staff_rooms()
+	if _layout.has_hall():
+		_zoned_site()
+	else:
+		_walkways()
+		_staff_rooms()
+		_kitting(Rect2(19.5, 41.5, 11, 9.5))
+		_marshalling(Rect2(89, 54.6, 26, 3.6))
+		_safety_points()
+		_cartons()
 	_handler_desk()
-	_kitting(Rect2(19.5, 41.5, 11, 9.5))
-	_marshalling(Rect2(89, 54.6, 26, 3.6))
-	_safety_points()
-	_cartons()
 	_draw.batch_static(_root)
 	return _root
+
+
+# --- Zoned plan --------------------------------------------------------------------
+
+func _zoned_site() -> void:
+	# Walkways down the main hall and along each room's aisle, the staff block, kitting and
+	# marshalling areas, safety points and loose cartons, placed from the rooms in the plan.
+	var grid := Vector2(_layout.grid.size)
+	var aisle := _kit.make_surface(AISLE_WALK, 0.78, 0.0)
+	var aisle_edge := _kit.make_surface(AISLE_EDGE, 0.7, 0.0)
+	var green := _kit.make_surface(WALKWAY, 0.7, 0.0)
+	var edge := _kit.paint(WALK_EDGE)
+	var band := _layout.hall_band
+	# Green pedestrian walk along the rear edge of the main hall, clear of the cart and lift lanes.
+	_walkway(Rect2(1.0, band.y - 1.9, grid.x - 2.0, 1.5), green, edge, 0.07)
+	_walkway(Rect2(1.0, _layout.walk_lane - AISLE_WALK_WIDTH * 0.5, grid.x - 2.0, AISLE_WALK_WIDTH), aisle, aisle_edge, 0.05)
+	var staff := Rect2()
+	for room: Dictionary in _layout.rooms:
+		if room.kind == &"staff":
+			staff = room.rect
+			continue
+		if not room.has("aisle") or room.id == &"SFGRoom":
+			continue
+		var rect: Rect2 = room.rect
+		var lane: float = room.aisle - 0.45
+		_walkway(Rect2(rect.position.x + 1.0, lane - AISLE_WALK_WIDTH * 0.5, rect.size.x - 2.0, AISLE_WALK_WIDTH), aisle, aisle_edge, 0.05)
+	if staff.has_area():
+		_staff_block(staff)
+	_room_signs()
+	_kitting(Rect2(92, 43, 11, 9.5))
+	_marshalling(Rect2(174, 38.0, 16, 3.6))
+	var spots: Array[Vector2] = []
+	for x in range(10, int(grid.x) - 6, 22):
+		spots.append(Vector2(x + 0.5, band.y - 0.6))
+		spots.append(Vector2(x + 11.5, band.x + 0.6))
+	for index in spots.size():
+		match index % 3:
+			0: _place(spots[index], Vector2(0.8, 0.6), 0.0, _fire_point)
+			1: _place(spots[index], Vector2(1.6, 0.7), 0.0, _bins)
+			_: _place(spots[index], Vector2(1.4, 0.8), 0.0, _hand_wash)
+	for spot: Vector2 in [Vector2(36.0, band.x + 0.6), Vector2(58.0, band.x + 0.6), Vector2(36.0, band.y - 0.6)]:
+		if _place(spot, Vector2(0.7, 0.7), 0.0, _water_cooler):
+			break
+	for x in range(48, int(grid.x) - 6, 16):
+		_place(Vector2(x, grid.y - 0.55), Vector2(0.9, 0.5), 0.0, _wall_point)
+
+
+func _staff_block(block: Rect2) -> void:
+	# An office wing filling the block: two rows of rooms sharing their walls, with a corridor
+	# between. The front row (by the car park) holds the office, the reception lobby with the
+	# staff entrance, a meeting room and the canteen; the rear row faces the main hall with the
+	# changing room, QC lab and workshop (doors onto the hall too), washrooms and a training room.
+	var x0 := block.position.x + 0.35
+	var x1 := block.end.x - 0.45
+	var front := Vector2(block.position.y + 0.35, block.position.y + 12.8)
+	var corridor := Vector2(front.y, front.y + 4.2)
+	var rear := Vector2(corridor.y, block.end.y - 0.2)
+	var hall := rear.y
+	var cuts_front := [x0, x0 + 19.6, x0 + 28.6, x0 + 36.6, x1]
+	var cuts_rear := [x0, x0 + 12.6, x0 + 22.6, x0 + 34.6, x0 + 43.6, x1]
+	var row := func(cuts: Array, index: int, band: Vector2) -> Rect2:
+		return Rect2(cuts[index], band.x, cuts[index + 1] - cuts[index], band.y - band.x)
+	var office: Rect2 = row.call(cuts_front, 0, front)
+	var lobby: Rect2 = row.call(cuts_front, 1, front)
+	var meeting: Rect2 = row.call(cuts_front, 2, front)
+	var canteen: Rect2 = row.call(cuts_front, 3, front)
+	var changing: Rect2 = row.call(cuts_rear, 0, rear)
+	var lab: Rect2 = row.call(cuts_rear, 1, rear)
+	var workshop: Rect2 = row.call(cuts_rear, 2, rear)
+	var washroom: Rect2 = row.call(cuts_rear, 3, rear)
+	var training: Rect2 = row.call(cuts_rear, 4, rear)
+
+	# Floor finishes: carpet in the offices, tiles in wet and eating areas, vinyl in the corridor.
+	var carpet := _kit.make_surface(Color("#4f5b66"), 0.95, 0.0)
+	var tile := _kit.make_surface(Color("#c4c8c3"), 0.45, 0.0)
+	var warm := _kit.make_surface(Color("#b4a58c"), 0.6, 0.0)
+	var vinyl := _kit.make_surface(Color("#8b9599"), 0.55, 0.0)
+	var lab_floor := _kit.make_surface(Color("#dfe3e0"), 0.4, 0.0)
+	var shop := _kit.make_surface(Color("#5f7468"), 0.7, 0.0)
+	for pair: Array in [[office, carpet], [meeting, carpet], [training, carpet], [lobby, warm], [canteen, warm],
+			[changing, tile], [washroom, tile], [lab, lab_floor], [workshop, shop],
+			[Rect2(x0, corridor.x, x1 - x0, corridor.y - corridor.x), vinyl]]:
+		var area: Rect2 = pair[0]
+		_floor(area.get_center(), area.size - Vector2(0.06, 0.06), 0.01, 0.012, pair[1])
+		_rooms.append(area)
+
+	# Side indexes: 0 near (-y), 1 far (+y), 2 west, 3 east. Neighbours share the west wall of
+	# the room to the east; the building's own walls stand at the west, front and east ends.
+	var ok := [
+		_office(office, Vector2(office.end.x - 4.0, front.y), [0, 2], [Vector2(office.position.x + 3.0, front.y)]),
+		_meeting_room(meeting, Vector2(meeting.get_center().x, front.y), [0]),
+		_canteen(canteen, Vector2(canteen.position.x + 4.5, front.y), [0, 3], [Vector2(canteen.end.x - 4.0, front.y)]),
+		_changing_room(changing, Vector2(changing.position.x + 3.0, corridor.y), [2], [Vector2(changing.end.x - 3.0, hall)]),
+		_lab(lab, Vector2(lab.get_center().x - 1.5, corridor.y), [], [Vector2(lab.get_center().x + 1.5, hall)]),
+		_workshop(workshop, [], true, [Vector2(workshop.end.x - 1.5, corridor.y)]),
+		_washroom(washroom, Vector2(washroom.get_center().x, corridor.y)),
+		_training_room(training, Vector2(training.position.x + 2.5, corridor.y), [3])]
+	for index in ok.size():
+		if not ok[index]:
+			push_warning("Site: staff room %d did not fit" % index)
+	# The lobby is open to the corridor; its walls are the office's and the meeting room's.
+	_lobby(lobby, corridor)
+	# Corridor furniture: plants and a water cooler against the walls between doors.
+	for spot: Vector2 in [Vector2(x0 + 8.0, corridor.x + 0.45), Vector2(x0 + 46.0, corridor.x + 0.45),
+			Vector2(x0 + 17.0, corridor.y - 0.45), Vector2(x0 + 39.0, corridor.y - 0.45)]:
+		var plant := _prop(spot)
+		_plant(plant)
+		_commit(plant)
+	var cooler := _prop(Vector2(x0 + 31.5, corridor.y - 0.4), PI)
+	_water_cooler(cooler)
+	_commit(cooler)
+
+
+func _lobby(lobby: Rect2, corridor: Vector2) -> void:
+	# Reception: a counter facing the glazed staff entrance in the front wall, waiting seats, plants.
+	var k := _kit
+	var entrance := Vector2(lobby.get_center().x, lobby.position.y)
+	var frame := k.make_surface(Color("#5f6a72"), 0.35, 0.6)
+	for x: float in [-1.6, 0.0, 1.6]:
+		k.box(_root, _layout.grid.to_world(entrance + Vector2(x, 0.08), FLOOR_Y + 1.3), Vector3(0.08, 2.6, 0.12), frame)
+	k.box(_root, _layout.grid.to_world(entrance + Vector2(0, 0.08), FLOOR_Y + 2.55), Vector3(3.3, 0.1, 0.12), frame)
+	for x: float in [-0.8, 0.8]:
+		k.box(_root, _layout.grid.to_world(entrance + Vector2(x, 0.08), FLOOR_Y + 1.25), Vector3(1.5, 2.4, 0.03), _glass_door)
+	_floor(entrance + Vector2(0, 1.0), Vector2(3.2, 1.6), 0.01, 0.024, _kit.make_surface(Color("#3b3f42"), 0.95, 0.0))
+	var desk := _prop(lobby.get_center() + Vector2(0, -0.6))
+	k.box(desk, Vector3(0, 0.55, 0), Vector3(3.2, 1.1, 0.7), _wood)
+	k.box(desk, Vector3(0, 1.12, 0), Vector3(3.3, 0.05, 0.8), _white)
+	_chair(desk, Vector3(0, 0, -0.8), 0.0)
+	_commit(desk)
+	var board := _layout.grid.to_world(lobby.get_center() + Vector2(0, 0.2), FLOOR_Y + 2.9)
+	k.box(_root, board, Vector3(3.6, 0.5, 0.06), k.paint(Color("#22313b")))
+	k.cylinder(_root, board + Vector3(-1.5, 1.6, 0), 0.01, 2.7, k.polished, Industrial.Y, 6)
+	k.cylinder(_root, board + Vector3(1.5, 1.6, 0), 0.01, 2.7, k.polished, Industrial.Y, 6)
+	for face: float in [1.0, -1.0]:
+		var label := _draw.sign(_root, board + Vector3(0, 0.0, face * 0.035), "RECEPTION", Color("#f2f4f2"))
+		label.pixel_size = 0.0075
+		label.outline_size = 0
+		label.rotation.y = 0.0 if face > 0 else PI
+		label.double_sided = false
+	for side: float in [-1.0, 1.0]:
+		var x := lobby.get_center().x + side * (lobby.size.x * 0.5 - 0.6)
+		for index in 3:
+			var seat := _prop(Vector2(x, lobby.position.y + 3.0 + index * 0.75))
+			_chair(seat, Vector3.ZERO, -side * PI * 0.5)
+			_commit(seat)
+		var plant := _prop(Vector2(x, lobby.position.y + 0.8))
+		_plant(plant)
+		_commit(plant)
+	_rooms.append(lobby)
+
+
+func _meeting_room(room: Rect2, door: Vector2, skip: Array) -> bool:
+	if not _room_clear(room, skip):
+		return false
+	_room_walls(room, door, "MEETING ROOM", skip)
+	var k := _kit
+	var table := _prop(room.get_center() + Vector2(0, -0.8))
+	k.box(table, Vector3(0, 0.74, 0), Vector3(1.4, 0.05, 5.0), _wood)
+	for z: float in [-2.0, 2.0]:
+		k.box(table, Vector3(0, 0.37, z), Vector3(0.9, 0.72, 0.08), k.frame_dark)
+	for index in 5:
+		var z := -2.0 + index * 1.0
+		for x: float in [-0.95, 0.95]:
+			_chair(table, Vector3(x, 0, z), PI * 0.5 if x < 0.0 else -PI * 0.5)
+	_commit(table)
+	# Wall screen on the front wall, read from the table.
+	var screen := _layout.grid.to_world(Vector2(room.get_center().x, room.position.y + 0.12), FLOOR_Y + 1.6)
+	k.box(_root, screen, Vector3(1.9, 1.1, 0.06), k.seam)
+	k.box(_root, screen + Vector3(0, 0, -0.032), Vector3(1.8, 1.0, 0.004), k.screen)
+	for corner in [room.end - Vector2(0.6, 0.6), Vector2(room.position.x + 0.6, room.end.y - 0.6)]:
+		var plant := _prop(corner)
+		_plant(plant)
+		_commit(plant)
+	return true
+
+
+func _washroom(room: Rect2, door: Vector2) -> bool:
+	# Two washrooms side by side, split by a wall down the middle, each with its own corridor
+	# door, cubicles along the hall-side wall and a basin counter on its outer wall.
+	if not _room_clear(room, []):
+		return false
+	var mid := room.get_center().x
+	var half := room.size.x * 0.5
+	_room_walls(room, Vector2(mid - half * 0.5, door.y), "WASHROOM", [], 1.0, true, [Vector2(mid + half * 0.5, door.y)])
+	_wall_run(Vector2(mid, room.position.y), Vector2(mid, room.end.y), 2.6)
+	var k := _kit
+	var panel := k.paint(Color("#7d98a8"))
+	var depth := 1.7
+	for side: float in [-1.0, 1.0]:
+		var inner := mid + side * 0.1
+		var outer := mid + side * (half - 0.1)
+		var count := floori((half - 0.3) / 1.25)
+		var left := minf(inner, outer) + (absf(outer - inner) - count * 1.25) * 0.5
+		for index in count + 1:
+			var x := left + index * 1.25
+			k.box(_root, _layout.grid.to_world(Vector2(x, room.end.y - depth * 0.5), FLOOR_Y + 1.05), Vector3(0.04, 1.9, depth), panel)
+		for index in count:
+			var x := left + index * 1.25 + 0.625
+			k.box(_root, _layout.grid.to_world(Vector2(x - 0.26, room.end.y - depth), FLOOR_Y + 1.05), Vector3(0.7, 1.9, 0.04), panel)
+			k.box(_root, _layout.grid.to_world(Vector2(x + 0.38, room.end.y - depth), FLOOR_Y + 1.05), Vector3(0.45, 1.9, 0.04), panel)
+			k.box(_root, _layout.grid.to_world(Vector2(x, room.end.y - 0.45), FLOOR_Y + 0.22), Vector3(0.4, 0.44, 0.6), _white)
+			k.box(_root, _layout.grid.to_world(Vector2(x, room.end.y - 0.12), FLOOR_Y + 0.75), Vector3(0.42, 0.5, 0.2), _white)
+		# Basin counter with a mirror on the outer wall.
+		var counter := _prop(Vector2(outer - side * 0.3, room.get_center().y - 1.2), -side * PI * 0.5)
+		k.box(counter, Vector3(0, 0.85, 0), Vector3(3.2, 0.06, 0.55), k.paint(Color("#30383c")))
+		k.box(counter, Vector3(0, 0.42, -0.02), Vector3(3.1, 0.8, 0.45), panel)
+		for index in 3:
+			var x := -1.0 + index * 1.0
+			k.box(counter, Vector3(x, 0.9, 0.0), Vector3(0.42, 0.06, 0.34), _white)
+			k.cylinder(counter, Vector3(x, 1.02, -0.18), 0.02, 0.22, k.polished, Industrial.Y, 8)
+		k.box(counter, Vector3(0, 1.55, -0.26), Vector3(3.0, 0.8, 0.02), k.glass)
+		_commit(counter)
+		var dryer := _prop(Vector2(outer - side * 0.15, room.position.y + 2.4), -side * PI * 0.5)
+		k.box(dryer, Vector3(0, 1.3, 0), Vector3(0.3, 0.4, 0.2), _white)
+		_commit(dryer)
+	return true
+
+
+func _training_room(room: Rect2, door: Vector2, skip: Array) -> bool:
+	if not _room_clear(room, skip):
+		return false
+	_room_walls(room, door, "TRAINING ROOM", skip)
+	var k := _kit
+	# Rows of two-seat tables facing a screen on the hall-side wall.
+	var columns := maxi(2, floori((room.size.x - 2.0) / 2.6))
+	var rows := maxi(2, floori((room.size.y - 4.5) / 1.9))
+	var left := room.get_center().x - (columns - 1) * 1.3
+	for r in rows:
+		for c in columns:
+			var table := _prop(Vector2(left + c * 2.6, room.position.y + 2.2 + r * 1.9))
+			k.box(table, Vector3(0, 0.74, 0), Vector3(1.6, 0.04, 0.6), _white)
+			for x: float in [-0.75, 0.75]:
+				k.box(table, Vector3(x, 0.37, 0), Vector3(0.05, 0.72, 0.5), k.frame_dark)
+			for x: float in [-0.4, 0.4]:
+				_chair(table, Vector3(x, 0, 0.6), PI)
+			_commit(table)
+	var screen := _layout.grid.to_world(Vector2(room.get_center().x, room.end.y - 0.12), FLOOR_Y + 1.7)
+	k.box(_root, screen, Vector3(2.6, 1.5, 0.06), k.seam)
+	k.box(_root, screen + Vector3(0, 0, 0.032), Vector3(2.5, 1.4, 0.004), k.screen)
+	var lectern := _prop(Vector2(room.end.x - 1.6, room.end.y - 1.2))
+	k.box(lectern, Vector3(0, 0.55, 0), Vector3(0.6, 1.1, 0.45), _wood)
+	_commit(lectern)
+	return true
+
+
+func _room_signs() -> void:
+	# A name board over each room's main door, on the hall side.
+	var board := _kit.paint(Color("#22313b"))
+	for room: Dictionary in _layout.rooms:
+		if room.doors.is_empty():
+			continue
+		var door: Vector2 = room.doors[0]
+		for candidate: Vector2 in room.doors:
+			if candidate.y > door.y:
+				door = candidate
+		var hall_side := -1.0 if room.door_y > (_layout.hall_band.x + _layout.hall_band.y) * 0.5 else 1.0
+		var at := _layout.grid.to_world(Vector2(door.x, room.door_y + hall_side * 0.2), 4.6)
+		_kit.box(_root, at, Vector3(5.0, 0.8, 0.1), board)
+		_kit.box(_root, at + Vector3(0, -0.42, 0), Vector3(5.0, 0.06, 0.11), _kit.paint(ZONE))
+		var label := _draw.sign(_root, at + Vector3(0, 0.02, -hall_side * 0.06), String(room.name), Color("#f2f4f2"))
+		label.pixel_size = 0.014
+		label.outline_size = 0
+		label.rotation.y = 0.0 if hall_side < 0.0 else PI
+		label.double_sided = false
 
 
 # --- Staff rooms ------------------------------------------------------------------
@@ -145,7 +412,9 @@ func _collect_obstacles() -> void:
 	for dock in docks:
 		_route(dock, _layout._aisle_approach(dock, _layout.cart_lane, 0.34, blockers), 1.0)
 		_route(dock, _layout._aisle_approach(dock, _layout.walk_lane, 0.22, blockers), 0.7)
-	var stops: Array[Vector3] = [_layout.supply_point("RM-WH", plan), _layout.supply_ground_point("RM-STAGE", plan)]
+	var stops: Array[Vector3] = [_layout.supply_point("RM-WH", plan)]
+	if plan.has(&"Platform"):
+		stops.append(_layout.supply_ground_point("RM-STAGE", plan))
 	for location in Layout.SUPPLY_STATIONS:
 		if plan.has(Layout.SUPPLY_STATIONS[location]):
 			stops.append(_layout.supply_point(location, plan))
@@ -161,6 +430,12 @@ func _collect_obstacles() -> void:
 		_route(_layout.warehouse_approach(slot, plan), _layout.lift_from_slot(slot, plan), 1.6)
 	var entry := _layout.warehouse_entry_path(plan)
 	_route(entry[0], entry.slice(1), 1.8)
+	for wall: Rect2 in _layout._walls:
+		_taken.append(wall.grow(0.3))
+	for room: Dictionary in _layout.rooms:
+		for door: Vector2 in room.doors:
+			# Keep door openings and the floor either side of them clear.
+			_taken.append(Rect2(door.x - door.y * 0.5, room.door_y - 2.5, door.y, 5.0))
 
 
 func _route(start: Vector3, path: Array, radius: float) -> void:
@@ -182,7 +457,7 @@ func _on_route(area: Rect2) -> bool:
 
 func _free(area: Rect2, allow_routes: bool = false) -> bool:
 	var hall := Rect2(Vector2.ZERO, Vector2(_layout.grid.size)).grow(-0.3)
-	if not hall.encloses(area) or area.position.y < 12.6:
+	if not hall.encloses(area) or (area.position.y < 12.6 and not _layout.has_hall()):
 		return false
 	for taken in _taken:
 		if taken.intersects(area):
@@ -260,7 +535,8 @@ func _walker_symbol(at: Vector2, along_x: bool, surface: Material) -> void:
 func _department_signs() -> void:
 	# Hanging department boards over each process area.
 	var groups := {
-		"WAFER LINE": [&"Oven", &"Oven02", &"Coater", &"Coater02", &"CreamMixer", &"Spreader", &"Cutter", &"CoolingTunnel"],
+		"WAFER LINE": [&"BatterMixer", &"BakingLine01", &"BakingLine02", &"CreamMixer", &"FillingLine", &"CoatingKitchen",
+			&"CoatingLine01", &"CoatingLine02"],
 		"PACKAGING": [&"Packer", &"Packer02", &"WalletPacker", &"BottleFiller", &"Palletizer"],
 		"CHEWING GUM & PANNING": [&"GumMixer", &"GumSheeter", &"FruitFormer", &"GumConditioner", &"GumPan01", &"GumPan02", &"GumPan03"],
 		"NUT ROASTING": [&"NutRoaster"],
@@ -327,12 +603,16 @@ func _place(cell: Vector2, footprint: Vector2, yaw: float, builder: Callable) ->
 
 ## `skip` lists sides left open because a hall wall or a neighbouring room's wall stands there:
 ## 0 = near (-y) side, 1 = far (+y) side, 2 = west side, 3 = east side. The door may be on any of the other sides.
-func _room_walls(area: Rect2, door: Vector2, title: String, skip: Array = [], door_width: float = 1.0, glass_door: bool = true) -> void:
+## `more` adds doors: a Vector2 (1 m glass door) or [Vector2, width, glass].
+func _room_walls(area: Rect2, door: Vector2, title: String, skip: Array = [], door_width: float = 1.0, glass_door: bool = true, more: Array = []) -> void:
 	# Roofless modular room: solid lower panels, a glazed band and a top rail. The side holding
 	# `door` gets an opening of `door_width`: a framed glass door, or left open for a roller door.
 	# The room name is on a plate on the outside wall, at the upper right of the door.
 	var k := _kit
 	var height := 2.6
+	var doors: Array = [[door, door_width, glass_door]]
+	for extra in more:
+		doors.append(extra if extra is Array else [extra, 1.0, true])
 	var sides := [
 		[Vector2(area.position.x, area.position.y), Vector2(area.end.x, area.position.y)],
 		[Vector2(area.position.x, area.end.y), Vector2(area.end.x, area.end.y)],
@@ -346,16 +626,21 @@ func _room_walls(area: Rect2, door: Vector2, title: String, skip: Array = [], do
 		var b: Vector2 = side[1]
 		var length := a.distance_to(b)
 		var along := (b - a) / length
-		var at := (door - a).dot(along)
-		var on_side := absf((door - a).cross(along)) < 0.05 and at > 0.0 and at < length
-		if on_side:
-			var half := door_width * 0.5
-			_wall_run(a, a + along * (at - half), height)
-			_wall_run(a + along * (at + half), b, height)
-			var inward := area.get_center() - door
-			_door(door, along, inward, door_width, height, title, glass_door)
-		else:
-			_wall_run(a, b, height)
+		var cuts: Array = []
+		for entry: Array in doors:
+			var spot: Vector2 = entry[0]
+			var at := (spot - a).dot(along)
+			if absf((spot - a).cross(along)) < 0.05 and at > 0.0 and at < length:
+				cuts.append([at, entry])
+		cuts.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
+		var start := 0.0
+		for cut: Array in cuts:
+			var entry: Array = cut[1]
+			var half: float = entry[1] * 0.5
+			_wall_run(a + along * start, a + along * (cut[0] - half), height)
+			_door(entry[0], along, area.get_center() - entry[0], entry[1], height, title, entry[2])
+			start = cut[0] + half
+		_wall_run(a + along * start, b, height)
 		for corner in [a, b]:
 			k.box(_root, _layout.grid.to_world(corner, FLOOR_Y + height * 0.5), Vector3(0.14, height, 0.14), k.frame_dark)
 
@@ -443,13 +728,13 @@ func _room_clear(area: Rect2, skip: Array) -> bool:
 	return _area_free(area.grow_individual(margin[0], margin[1], margin[2], margin[3]))
 
 
-func _office(office: Rect2, door: Vector2, skip: Array) -> bool:
+func _office(office: Rect2, door: Vector2, skip: Array, more: Array = []) -> bool:
 	if not _room_clear(office, skip):
 		return false
-	_room_walls(office, door, "PRODUCTION OFFICE", skip)
+	_room_walls(office, door, "PRODUCTION OFFICE", skip, 1.0, true, more)
 	# Office: desks with screens and chairs, a meeting table, filing cabinets, plants.
-	for row in 2:
-		for column in 3:
+	for row in maxi(2, floori((office.size.y - 4.5) / 3.6)):
+		for column in maxi(3, floori((office.size.x - 3.0) / 3.0)):
 			var at := office.position + Vector2(1.8 + column * 3.0, 3.2 + row * 3.6)
 			var prop := _prop(at)
 			_desk(prop)
@@ -475,10 +760,10 @@ func _office(office: Rect2, door: Vector2, skip: Array) -> bool:
 	return true
 
 
-func _lab(lab: Rect2, door: Vector2, skip: Array) -> bool:
+func _lab(lab: Rect2, door: Vector2, skip: Array, more: Array = []) -> bool:
 	if not _room_clear(lab, skip):
 		return false
-	_room_walls(lab, door, "QC LAB", skip)
+	_room_walls(lab, door, "QC LAB", skip, 1.0, true, more)
 	# QC lab: wall benches with sinks and instruments, a fume hood, a fridge and a central island.
 	var bench := _kit.paint(Color("#e4e7e5"))
 	for index in 3:
@@ -506,15 +791,22 @@ func _lab(lab: Rect2, door: Vector2, skip: Array) -> bool:
 	for x: float in [-0.7, 0.0, 0.7]:
 		_kit.box(island, Vector3(x, 1.0, 0), Vector3(0.24, 0.12, 0.18), _kit.paint(Color("#e8475a").lerp(Color.WHITE, 0.4)))
 	_commit(island)
+	if lab.size.y >= 12.0:
+		var second := _prop(lab.get_center() + Vector2(0.4, -3.0))
+		_kit.box(second, Vector3(0, 0.45, 0), Vector3(2.4, 0.9, 1.2), bench)
+		_kit.box(second, Vector3(0, 0.92, 0), Vector3(2.44, 0.04, 1.24), _kit.paint(Color("#30383c")))
+		_kit.box(second, Vector3(-0.5, 1.06, 0), Vector3(0.5, 0.24, 0.4), _kit.paint(Color("#3d6f8f")))
+		_kit.box(second, Vector3(0.5, 1.02, 0), Vector3(0.36, 0.16, 0.3), _white)
+		_commit(second)
 	return true
 
 
-func _canteen(canteen: Rect2, door: Vector2, skip: Array) -> bool:
+func _canteen(canteen: Rect2, door: Vector2, skip: Array, more: Array = []) -> bool:
 	if not _room_clear(canteen, skip):
 		return false
-	_room_walls(canteen, door, "CANTEEN", skip)
-	for row in 2:
-		for column in 3:
+	_room_walls(canteen, door, "CANTEEN", skip, 1.0, true, more)
+	for row in maxi(2, floori((canteen.size.y - 3.0) / 4.0)):
+		for column in maxi(3, floori((canteen.size.x - 3.2) / 3.6)):
 			var table := _prop(canteen.position + Vector2(2.2 + column * 3.6, 3.4 + row * 4.0))
 			_kit.box(table, Vector3(0, 0.74, 0), Vector3(1.8, 0.04, 0.8), _white)
 			_kit.box(table, Vector3(0, 0.37, 0), Vector3(0.1, 0.72, 0.1), _kit.polished)
@@ -536,10 +828,10 @@ func _canteen(canteen: Rect2, door: Vector2, skip: Array) -> bool:
 	return true
 
 
-func _changing_room(lockers: Rect2, door: Vector2, skip: Array) -> bool:
+func _changing_room(lockers: Rect2, door: Vector2, skip: Array, more: Array = []) -> bool:
 	if not _room_clear(lockers, skip):
 		return false
-	_room_walls(lockers, door, "CHANGING & HYGIENE", skip)
+	_room_walls(lockers, door, "CHANGING & HYGIENE", skip, 1.0, true, more)
 	# Changing room: locker banks, a bench, white coats and a hand-wash trough at the exit.
 	for bank in 2:
 		var at := lockers.position + Vector2(0.4 + bank * (lockers.size.x - 0.8), lockers.size.y * 0.5)
@@ -551,11 +843,26 @@ func _changing_room(lockers: Rect2, door: Vector2, skip: Array) -> bool:
 			_kit.box(row, Vector3(x + 0.3, 1.0, 0.255), Vector3(0.03, 0.12, 0.012), _kit.polished)
 			_kit.box(row, Vector3(x, 1.7, 0.253), Vector3(0.4, 0.06, 0.004), _kit.vent)
 		_commit(row)
-	var bench := _prop(lockers.get_center())
-	_kit.box(bench, Vector3(0, 0.45, 0), Vector3(0.4, 0.05, 4.0), _wood)
-	for z: float in [-1.6, 0.0, 1.6]:
-		_kit.box(bench, Vector3(0, 0.22, z), Vector3(0.35, 0.44, 0.06), _kit.polished)
-	_commit(bench)
+	var benches: Array[float] = [0.0]
+	if lockers.size.x >= 12.0:
+		# Wide room: a back-to-back bank down the middle, with a bench in each aisle.
+		for face: float in [-1.0, 1.0]:
+			var row := _prop(lockers.get_center() + Vector2(face * 0.26, 0.0), -face * PI * 0.5)
+			for index in 7:
+				var x := -2.7 + index * 0.9
+				_kit.box(row, Vector3(x, 0.95, 0), Vector3(0.86, 1.9, 0.5), _locker)
+				_kit.box(row, Vector3(x, 0.95, 0.252), Vector3(0.006, 1.8, 0.006), _kit.seam)
+				_kit.box(row, Vector3(x + 0.3, 1.0, 0.255), Vector3(0.03, 0.12, 0.012), _kit.polished)
+				_kit.box(row, Vector3(x, 1.7, 0.253), Vector3(0.4, 0.06, 0.004), _kit.vent)
+			_commit(row)
+		var aisle := (lockers.size.x * 0.5 - 0.9) * 0.5 + 0.5
+		benches = [-aisle, aisle]
+	for offset: float in benches:
+		var bench := _prop(lockers.get_center() + Vector2(offset, 0.0))
+		_kit.box(bench, Vector3(0, 0.45, 0), Vector3(0.4, 0.05, 4.0), _wood)
+		for z: float in [-1.6, 0.0, 1.6]:
+			_kit.box(bench, Vector3(0, 0.22, z), Vector3(0.35, 0.44, 0.06), _kit.polished)
+		_commit(bench)
 	# Beside the door, so everyone passes it on the way out to the floor.
 	var wash := _prop(Vector2(door.x + 2.0, lockers.position.y + 0.8))
 	_hand_wash(wash)
@@ -563,26 +870,28 @@ func _changing_room(lockers: Rect2, door: Vector2, skip: Array) -> bool:
 	return true
 
 
-func _workshop(area: Rect2) -> bool:
+func _workshop(area: Rect2, skip: Array = [1, 2], far_door: bool = false, more: Array = []) -> bool:
 	# Maintenance workshop built against the rear hall wall: a walled room with a roller
 	# door, benches and tool boards on the hall wall, tool chests, a drill press, spares
 	# racking, a parts washer and a chained gas cylinder rack.
 	if not _area_free(area.grow_individual(0.0, 0.3, 0.3, 0.0)):
 		return false
 	var k := _kit
-	var door := Vector2(area.get_center().x, area.position.y)
-	_room_walls(area, door, "MAINTENANCE", [1, 2], 2.0, false)
+	# `dir` points from the roller door into the room.
+	var dir := -1.0 if far_door else 1.0
+	var door := Vector2(area.get_center().x, area.end.y if far_door else area.position.y)
+	_room_walls(area, door, "MAINTENANCE", skip, 2.0, false, more)
 	var housing := _layout.grid.to_world(door, FLOOR_Y + 2.25)
 	k.box(_root, housing, Vector3(2.0, 0.34, 0.4), k.frame_dark)
 	k.box(_root, housing + Vector3(0, -0.28, 0), Vector3(1.9, 0.22, 0.06), k.ribbed(Color("#aebdbf")))
 	for side: float in [-1.0, 1.0]:
-		var post := _layout.grid.to_world(door + Vector2(side * 1.1, -0.35), FLOOR_Y + 0.6)
+		var post := _layout.grid.to_world(door + Vector2(side * 1.1, -dir * 0.35), FLOOR_Y + 0.6)
 		k.box(_root, post, Vector3(0.14, 1.2, 0.14), k.safety)
 		k.box(_root, post + Vector3(0, 0.25, 0), Vector3(0.15, 0.12, 0.15), k.frame_dark)
-	_floor(door + Vector2(0, -0.6), Vector2(2.0, 1.0), 0.01, 0.012, k.hazard)
-	var rear := area.end.y - 0.45
+	_floor(door + Vector2(0, -dir * 0.6), Vector2(2.0, 1.0), 0.01, 0.012, k.hazard)
+	var rear := door.y + dir * (area.size.y - 0.45)
 	for index in 2:
-		var bench := _prop(Vector2(area.position.x + 3.0 + index * 3.4, rear), PI)
+		var bench := _prop(Vector2(area.position.x + 3.0 + index * 3.4, rear), PI if dir > 0.0 else 0.0)
 		k.box(bench, Vector3(0, 0.88, 0), Vector3(2.4, 0.06, 0.8), _wood)
 		k.box(bench, Vector3(0, 0.45, -0.25), Vector3(2.3, 0.7, 0.3), k.paint(Color("#3d6f8f")))
 		for x: float in [-1.15, 1.15]:
@@ -603,13 +912,13 @@ func _workshop(area: Rect2) -> bool:
 		k.caster(chest, Vector3(-0.4, 0.05, 0), 0.05)
 		k.caster(chest, Vector3(0.4, 0.05, 0), 0.05)
 		_commit(chest)
-	var press := _prop(Vector2(area.get_center().x + 1.5, area.position.y + 4.2))
+	var press := _prop(Vector2(area.get_center().x + 1.5, door.y + dir * 4.2))
 	k.box(press, Vector3(0, 0.05, 0), Vector3(0.6, 0.1, 0.5), k.frame_dark)
 	k.cylinder(press, Vector3(0, 0.9, -0.1), 0.05, 1.7, k.polished, Industrial.Y, 10)
 	k.box(press, Vector3(0, 1.6, 0.0), Vector3(0.3, 0.35, 0.5), k.paint(Color("#3f7a5c")))
 	k.box(press, Vector3(0, 0.8, 0.05), Vector3(0.4, 0.04, 0.4), k.frame_dark)
 	_commit(press)
-	var washer := _prop(Vector2(area.get_center().x - 2.0, area.position.y + 4.2))
+	var washer := _prop(Vector2(area.get_center().x - 2.0, door.y + dir * 4.2))
 	k.box(washer, Vector3(0, 0.45, 0), Vector3(1.0, 0.9, 0.7), k.paint(Color("#3a8fd0")))
 	k.box(washer, Vector3(0, 0.92, 0), Vector3(1.02, 0.04, 0.72), k.stainless)
 	k.box(washer, Vector3(0, 1.3, -0.3), Vector3(1.0, 0.76, 0.04), k.stainless)
@@ -624,7 +933,7 @@ func _workshop(area: Rect2) -> bool:
 		for z: float in [-0.3, 0.3]:
 			k.box(racking, Vector3(x, 1.2, z), Vector3(0.05, 2.4, 0.05), k.paint(Color("#2f5d8a")))
 	_commit(racking)
-	var cylinders := _prop(Vector2(area.position.x + 0.5, rear - 1.0), PI * 0.5)
+	var cylinders := _prop(Vector2(area.position.x + 0.5, rear - dir * 1.0), PI * 0.5)
 	k.box(cylinders, Vector3(0, 0.05, 0), Vector3(1.4, 0.1, 0.45), k.frame_dark)
 	for index in 4:
 		k.cylinder(cylinders, Vector3(-0.5 + index * 0.33, 0.8, 0), 0.11, 1.5,

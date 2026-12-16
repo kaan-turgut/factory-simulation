@@ -17,11 +17,27 @@
   },
   {
     "id": "FILL",
-    "operation": "spread",
+    "operation": "fill",
     "dimension": "flavor",
     "from_value": "*",
     "to_value": "*",
     "seconds": 180
+  },
+  {
+    "id": "TEMPER",
+    "operation": "temper",
+    "dimension": "coating",
+    "from_value": "*",
+    "to_value": "*",
+    "seconds": 420
+  },
+  {
+    "id": "CUT-FORMAT",
+    "operation": "fill",
+    "dimension": "material",
+    "from_value": "CUT-HAZ-MINI",
+    "to_value": "*",
+    "seconds": 600
   },
   {
     "id": "MIX",

@@ -1,131 +1,5 @@
 [
   {
-    "id": "WC-EXT-01",
-    "description": "Extruder 01",
-    "equipment": "Extruder",
-    "operation": "extrude",
-    "categories": [
-      "Chocolate wafers"
-    ],
-    "coatings": [],
-    "technical": {
-      "max_rate_kg_h": 5400
-    },
-    "available": true,
-    "models": [
-      "continuous"
-    ],
-    "materials": [
-      "RAW-01"
-    ]
-  },
-  {
-    "id": "WC-OVN-01",
-    "description": "Oven 01",
-    "equipment": "Oven",
-    "operation": "bake",
-    "categories": [
-      "Chocolate wafers"
-    ],
-    "coatings": [],
-    "technical": {
-      "batch_kg": 75,
-      "cycle_seconds": 115
-    },
-    "available": true,
-    "models": [
-      "batch"
-    ],
-    "materials": [
-      "BAKED-01"
-    ]
-  },
-  {
-    "id": "WC-OVN-02",
-    "description": "Oven 02",
-    "equipment": "Oven02",
-    "operation": "bake",
-    "categories": [
-      "Chocolate wafers"
-    ],
-    "coatings": [],
-    "technical": {
-      "batch_kg": 60,
-      "cycle_seconds": 125
-    },
-    "available": true,
-    "models": [
-      "batch"
-    ],
-    "materials": [
-      "BAKED-01"
-    ]
-  },
-  {
-    "id": "WC-COT-01",
-    "description": "Coater 01",
-    "equipment": "Coater",
-    "operation": "coat",
-    "categories": [
-      "Chocolate wafers",
-      "Filled wafers"
-    ],
-    "coatings": [],
-    "technical": {
-      "input_kg": 65,
-      "setup_seconds": 600,
-      "max_rate_kg_h": 540
-    },
-    "available": true,
-    "supply_location": "COAT-IN",
-    "models": [
-      "continuous"
-    ],
-    "materials": [
-      "COATED-1001",
-      "COATED-1002",
-      "COATED-1003",
-      "COATED-1004",
-      "COATED-1005",
-      "COATED-2001",
-      "COATED-2002",
-      "COATED-2003"
-    ]
-  },
-  {
-    "id": "WC-COT-02",
-    "description": "Coater 02",
-    "equipment": "Coater02",
-    "operation": "coat",
-    "categories": [
-      "Chocolate wafers",
-      "Filled wafers"
-    ],
-    "coatings": [
-      "Milk",
-      "Dark",
-      "White"
-    ],
-    "technical": {
-      "input_kg": 55,
-      "setup_seconds": 480,
-      "max_rate_kg_h": 450
-    },
-    "available": true,
-    "supply_location": "COAT-IN-02",
-    "models": [
-      "continuous"
-    ],
-    "materials": [
-      "COATED-1001",
-      "COATED-1002",
-      "COATED-1003",
-      "COATED-2001",
-      "COATED-2002",
-      "COATED-2003"
-    ]
-  },
-  {
     "id": "WC-PKG-01",
     "description": "Packaging 01",
     "equipment": "Packer",
@@ -157,23 +31,83 @@
     ]
   },
   {
-    "id": "WC-MIX-01",
-    "description": "Ingredient prep 01",
-    "equipment": "Hopper",
-    "operation": "mix",
+    "id": "WC-BAT-01",
+    "equipment": "BatterMixer",
+    "description": "Batter Mixer 01",
+    "operation": "batter",
     "categories": [
-      "Chocolate wafers"
+      "Chocolate wafers",
+      "Filled wafers"
     ],
     "coatings": [],
     "technical": {
-      "max_rate_kg_h": 6000
+      "batch_kg": 200,
+      "input_kg": 200,
+      "output_kg": 200
     },
     "available": true,
+    "supply_location": "BATTER-IN",
+    "input_port": "input_dock",
+    "output_port": "",
     "models": [
-      "continuous"
+      "batch"
     ],
     "materials": [
-      "DOUGH-01"
+      "BATTER-01"
+    ]
+  },
+  {
+    "id": "WC-WBL-01",
+    "equipment": "BakingLine01",
+    "description": "Wafer Baking Line 01",
+    "operation": "bake",
+    "categories": [
+      "Chocolate wafers",
+      "Filled wafers"
+    ],
+    "coatings": [],
+    "technical": {
+      "input_kg": 60,
+      "output_kg": 60,
+      "internal_kg": 60,
+      "rate": 320
+    },
+    "available": true,
+    "supply_location": "",
+    "input_port": "",
+    "output_port": "output_dock",
+    "models": [
+      "line"
+    ],
+    "materials": [
+      "BAKED-01"
+    ]
+  },
+  {
+    "id": "WC-WBL-02",
+    "equipment": "BakingLine02",
+    "description": "Wafer Baking Line 02",
+    "operation": "bake",
+    "categories": [
+      "Chocolate wafers",
+      "Filled wafers"
+    ],
+    "coatings": [],
+    "technical": {
+      "input_kg": 50,
+      "output_kg": 60,
+      "internal_kg": 50,
+      "rate": 260
+    },
+    "available": true,
+    "supply_location": "",
+    "input_port": "",
+    "output_port": "output_dock",
+    "models": [
+      "line"
+    ],
+    "materials": [
+      "BAKED-01"
     ]
   },
   {
@@ -182,6 +116,7 @@
     "description": "Cream Mixer 01",
     "operation": "cream",
     "categories": [
+      "Chocolate wafers",
       "Filled wafers"
     ],
     "coatings": [],
@@ -204,54 +139,33 @@
     ]
   },
   {
-    "id": "WC-SPR-01",
-    "equipment": "Spreader",
-    "description": "Cream Spreader 01",
-    "operation": "spread",
+    "id": "WC-FIL-01",
+    "equipment": "FillingLine",
+    "description": "Wafer Filling Line 01",
+    "operation": "fill",
     "categories": [
+      "Chocolate wafers",
       "Filled wafers"
     ],
     "coatings": [],
     "technical": {
       "input_kg": 150,
-      "output_kg": 60,
-      "max_rate_kg_h": 500
+      "output_kg": 180,
+      "internal_kg": 120,
+      "rate": 600,
+      "crate_kg": 7.5,
+      "packers": 4,
+      "collect_at": 0.8
     },
     "available": true,
     "supply_location": "",
     "input_port": "input_dock",
     "output_port": "output_dock",
     "models": [
-      "continuous"
+      "line"
     ],
     "materials": [
-      "BLOCK-VAN",
-      "BLOCK-HAZ",
-      "BLOCK-COC"
-    ]
-  },
-  {
-    "id": "WC-CUT-01",
-    "equipment": "Cutter",
-    "description": "Wafer Cutter 01",
-    "operation": "cut",
-    "categories": [
-      "Filled wafers"
-    ],
-    "coatings": [],
-    "technical": {
-      "input_kg": 100,
-      "output_kg": 60,
-      "max_rate_kg_h": 720
-    },
-    "available": true,
-    "supply_location": "",
-    "input_port": "input_dock",
-    "output_port": "output_dock",
-    "models": [
-      "continuous"
-    ],
-    "materials": [
+      "CUT-CLS",
       "CUT-VAN",
       "CUT-HAZ",
       "CUT-COC",
@@ -259,10 +173,40 @@
     ]
   },
   {
-    "id": "WC-CLG-01",
-    "equipment": "CoolingTunnel",
-    "description": "Cooling Tunnel 01",
-    "operation": "cool",
+    "id": "WC-TMP-01",
+    "equipment": "CoatingKitchen",
+    "description": "Coating Kitchen 01",
+    "operation": "temper",
+    "categories": [
+      "Chocolate wafers",
+      "Filled wafers"
+    ],
+    "coatings": [],
+    "technical": {
+      "batch_kg": 150,
+      "input_kg": 150,
+      "output_kg": 150
+    },
+    "available": true,
+    "supply_location": "TEMPER-IN",
+    "input_port": "input_dock",
+    "output_port": "",
+    "models": [
+      "batch"
+    ],
+    "materials": [
+      "TEMPERED-1001",
+      "TEMPERED-1002",
+      "TEMPERED-1003",
+      "TEMPERED-1004",
+      "TEMPERED-1005"
+    ]
+  },
+  {
+    "id": "WC-COL-01",
+    "equipment": "CoatingLine01",
+    "description": "Coating Line 01",
+    "operation": "coat",
     "categories": [
       "Chocolate wafers",
       "Filled wafers"
@@ -270,26 +214,70 @@
     "coatings": [],
     "technical": {
       "input_kg": 100,
-      "output_kg": 60,
-      "internal_kg": 150,
-      "max_rate_kg_h": 600
+      "output_kg": 120,
+      "internal_kg": 100,
+      "rate": 500,
+      "crate_kg": 7.5,
+      "packers": 4,
+      "collect_at": 0.8,
+      "container": "pan"
     },
     "available": true,
     "supply_location": "",
     "input_port": "input_dock",
     "output_port": "output_dock",
     "models": [
-      "residence"
+      "line"
     ],
     "materials": [
-      "COOLED-1001",
-      "COOLED-1002",
-      "COOLED-1003",
-      "COOLED-1004",
-      "COOLED-1005",
-      "COOLED-2001",
-      "COOLED-2002",
-      "COOLED-2003"
+      "COATED-1001",
+      "COATED-1002",
+      "COATED-1003",
+      "COATED-1004",
+      "COATED-1005",
+      "COATED-2001",
+      "COATED-2002",
+      "COATED-2003"
+    ]
+  },
+  {
+    "id": "WC-COL-02",
+    "equipment": "CoatingLine02",
+    "description": "Coating Line 02",
+    "operation": "coat",
+    "categories": [
+      "Chocolate wafers",
+      "Filled wafers"
+    ],
+    "coatings": [
+      "Milk",
+      "Dark",
+      "White"
+    ],
+    "technical": {
+      "input_kg": 80,
+      "output_kg": 120,
+      "internal_kg": 80,
+      "rate": 400,
+      "crate_kg": 7.5,
+      "packers": 4,
+      "collect_at": 0.8,
+      "container": "pan"
+    },
+    "available": true,
+    "supply_location": "",
+    "input_port": "input_dock",
+    "output_port": "output_dock",
+    "models": [
+      "line"
+    ],
+    "materials": [
+      "COATED-1001",
+      "COATED-1002",
+      "COATED-1003",
+      "COATED-2001",
+      "COATED-2002",
+      "COATED-2003"
     ]
   },
   {

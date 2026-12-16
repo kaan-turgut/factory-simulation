@@ -44,7 +44,7 @@ func _master_data() -> void:
 func _blocking() -> void:
 	var api := API.new()
 	var book = api.line.erp
-	book.catalog.storage_capacity["SFG-WH"].capacity_kg = 120.0
+	book.catalog.storage_capacity["SFG-WH"].capacity_kg = 50.0
 	_call(api, "create_demand", {"code": "FG-1002", "boxes": 24, "due": 600})
 	_call(api, "run_mrp")
 	_check(_call(api, "convert_all").failed.is_empty(), "Plan converts")
@@ -59,9 +59,9 @@ func _blocking() -> void:
 		if waited and step > 30:
 			break
 	# New material stops at the limit; stages that transform SFG stock may return about one cart over it.
-	_check(peak <= 120.0 + 50.0, "SFG stock stays within one cart of the capacity (peak %.1f kg)" % peak)
+	_check(peak <= 50.0 + 50.0, "SFG stock stays within one cart of the capacity (peak %.1f kg)" % peak)
 	_check(waited, "An order reports it is waiting for SFG space")
-	_check(_call(api, "status").sfg_warehouse.capacity_kg == 120.0, "Agent status reports the capacity")
+	_check(_call(api, "status").sfg_warehouse.capacity_kg == 50.0, "Agent status reports the capacity")
 	book.catalog.storage_capacity["SFG-WH"].capacity_kg = 2000.0
 	var met := false
 	for step in 300:
@@ -73,16 +73,17 @@ func _blocking() -> void:
 	_check(api.line.sfg_waiting.is_empty(), "No cart waits for space once the store has room")
 
 
-## A store already over capacity (an old save, or a lowered limit) must not freeze stages that draw
-## from it: the oven bakes raw sheets out of SFG and returns them as baked, so it is never held back.
+## A store already over capacity (a lowered limit) must not freeze stages that draw from it: the
+## filling line takes sheets and cream out of SFG and returns cut fingers, so it is never held back.
 func _over_capacity() -> void:
 	var api := API.new()
 	var book = api.line.erp
 	book.catalog.storage_capacity["SFG-WH"].capacity_kg = 100.0
-	book._post("RAW-01", 400.0, "", "SFG-WH", "Opening", "", "Over-capacity test stock")
-	var created := _call(api, "create_order", {"code": "BAKED-01", "quantity": 150})
-	_check(created.error.is_empty(), "Bake order created: " + str(created.error))
-	_check(_call(api, "release", {"id": created.order.id}).ok, "Bake order releases")
+	book._post("BAKED-01", 400.0, "", "SFG-WH", "Opening", "", "Over-capacity test stock")
+	book._post("CREAM-VAN", 200.0, "", "SFG-WH", "Opening", "", "Over-capacity test stock")
+	var created := _call(api, "create_order", {"code": "CUT-VAN", "quantity": 150})
+	_check(created.error.is_empty(), "Filling order created: " + str(created.error))
+	_check(_call(api, "release", {"id": created.order.id}).ok, "Filling order releases")
 	var order: Dictionary = book.orders[created.order.id]
 	var held := false
 	for step in 120:
@@ -90,17 +91,19 @@ func _over_capacity() -> void:
 		held = held or order.get("delay", "") == Line.SFG_FULL
 		if order.status == "Completed":
 			break
-	_check(not held, "The oven is never held back by a full store")
-	_check(order.status == "Completed", "Baking finishes although the store started over capacity")
-	_check(book.stock("BAKED-01", "SFG-WH") >= 149.0, "Baked sheets went back into SFG")
+	_check(not held, "The filling line is never held back by a full store")
+	_check(order.status == "Completed", "Filling finishes although the store started over capacity")
+	_check(book.stock("CUT-VAN", "SFG-WH") >= 149.0, "Cut fingers went back into SFG")
 
 
 func _layout_upgrade() -> void:
-	var fresh := Layout.new()
+	_check(Layout.new().objects[&"SFGWarehouse"].size == Vector2i(25, 26), "The zoned plan's SFG store fills its room (25 x 26 m)")
+	# Saves with the old 7 x 3 m rack predate the zoned plan: they are on the aisle plan.
+	var fresh := Layout.new(Vector2i.ZERO, "", {}, false, "aisle-v1")
 	_check(fresh.error.is_empty() and fresh.validate().is_empty(), "Default plan with the SFG area validates")
 	var area: Vector2i = fresh.objects[&"SFGWarehouse"].size
 	_check(area == Vector2i(13, 10), "Default SFG area is 13 x 10 m")
-	var data: Dictionary = Master.read("factory_layout").data
+	var data: Dictionary = Master.read("factory_layout_aisle").data
 	var old := _with_old_rack(data.duplicate(true))
 	var upgraded := Layout.new(Vector2i.ZERO, "", old)
 	_check(upgraded.error.is_empty() and upgraded.objects[&"SFGWarehouse"].size == area, "An old save gains the larger SFG area")
@@ -140,7 +143,9 @@ func _tray_handling() -> void:
 	_check(empty < part and part < whole, "Handling time grows with the trays moved (%.1f / %.1f / %.1f s)" % [empty, part, whole])
 	_check(whole > 20.0 and whole < 90.0, "A full cart takes a realistic time at the dock (%.1f s)" % whole)
 	var shelf := line.sfg_shelf_point(cart, 0)
-	var area: Rect2 = Rect2(line.layout.center(&"SFGWarehouse").x - 6.5, line.layout.center(&"SFGWarehouse").z - 5.0, 13.0, 10.0)
+	var store := Vector2(line.layout.objects[&"SFGWarehouse"].size)
+	var area: Rect2 = Rect2(line.layout.center(&"SFGWarehouse").x - store.x * 0.5, line.layout.center(&"SFGWarehouse").z - store.y * 0.5, store.x, store.y)
+	_check(cart.position.distance_to(shelf) <= Line.SFG_SHELF_MAX_REACH + 2.0, "A large store keeps the shelf face near the dock")
 	_check(area.has_point(Vector2(shelf.x, shelf.z)), "The shelf face is inside the store")
 	for loading in [true, false]:
 		var steps := line.sfg_handling_steps(cart, full, loading)

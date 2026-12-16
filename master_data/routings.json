@@ -1,7 +1,7 @@
 [
   {
-    "id": "WAFER-01",
-    "description": "Oven 01 / Coater 01",
+    "id": "ROUTE-BATTER-01-WC-BAT-01",
+    "description": "Wafer batter / Batter Mixer 01",
     "version": 1,
     "categories": [
       "Chocolate wafers"
@@ -12,229 +12,25 @@
     "operations": [
       {
         "number": 10,
-        "type": "extrude",
-        "work_center": "WC-EXT-01",
-        "input": "dough",
-        "output": "raw",
-        "handling": "Sacks from mezzanine; load raw cart"
-      },
-      {
-        "number": 20,
-        "type": "bake",
-        "work_center": "WC-OVN-01",
-        "input": "raw",
-        "output": "baked",
-        "handling": "Floor worker loads and unloads a batch"
-      },
-      {
-        "number": 30,
-        "type": "coat",
-        "work_center": "WC-COT-01",
-        "input": "baked",
-        "output": "coated",
-        "handling": "Floor worker unloads cooked cart and loads coated wafers into an outbound cart"
-      },
-      {
-        "number": 40,
-        "type": "pack",
-        "work_center": "WC-PKG-01",
-        "input": "coated",
-        "output": "finished",
-        "handling": "Floor worker delivers coated wafers to Packaging WIP; cartons and pallets follow"
-      }
-    ],
-    "legacy_only": true
-  },
-  {
-    "id": "WAFER-02",
-    "description": "Oven 02 / Coater 02",
-    "version": 1,
-    "categories": [
-      "Chocolate wafers"
-    ],
-    "active": true,
-    "valid_from": 0,
-    "valid_to": 0,
-    "operations": [
-      {
-        "number": 10,
-        "type": "extrude",
-        "work_center": "WC-EXT-01",
-        "input": "dough",
-        "output": "raw",
-        "handling": "Sacks from mezzanine; load raw cart"
-      },
-      {
-        "number": 20,
-        "type": "bake",
-        "work_center": "WC-OVN-02",
-        "input": "raw",
-        "output": "baked",
-        "handling": "Floor worker loads and unloads a batch"
-      },
-      {
-        "number": 30,
-        "type": "coat",
-        "work_center": "WC-COT-02",
-        "input": "baked",
-        "output": "coated",
-        "handling": "Floor worker unloads cooked cart and loads coated wafers into an outbound cart"
-      },
-      {
-        "number": 40,
-        "type": "pack",
-        "work_center": "WC-PKG-01",
-        "input": "coated",
-        "output": "finished",
-        "handling": "Floor worker delivers coated wafers to Packaging WIP; cartons and pallets follow"
-      }
-    ],
-    "legacy_only": true
-  },
-  {
-    "id": "WAFER-03",
-    "description": "Oven 01 / Coater 02",
-    "version": 1,
-    "categories": [
-      "Chocolate wafers"
-    ],
-    "active": true,
-    "valid_from": 0,
-    "valid_to": 0,
-    "operations": [
-      {
-        "number": 10,
-        "type": "extrude",
-        "work_center": "WC-EXT-01",
-        "input": "dough",
-        "output": "raw",
-        "handling": "Sacks from mezzanine; load raw cart"
-      },
-      {
-        "number": 20,
-        "type": "bake",
-        "work_center": "WC-OVN-01",
-        "input": "raw",
-        "output": "baked",
-        "handling": "Floor worker loads and unloads a batch"
-      },
-      {
-        "number": 30,
-        "type": "coat",
-        "work_center": "WC-COT-02",
-        "input": "baked",
-        "output": "coated",
-        "handling": "Floor worker unloads cooked cart and loads coated wafers into an outbound cart"
-      },
-      {
-        "number": 40,
-        "type": "pack",
-        "work_center": "WC-PKG-01",
-        "input": "coated",
-        "output": "finished",
-        "handling": "Floor worker delivers coated wafers to Packaging WIP; cartons and pallets follow"
-      }
-    ],
-    "legacy_only": true
-  },
-  {
-    "id": "WAFER-04",
-    "description": "Oven 02 / Coater 01",
-    "version": 1,
-    "categories": [
-      "Chocolate wafers"
-    ],
-    "active": true,
-    "valid_from": 0,
-    "valid_to": 0,
-    "operations": [
-      {
-        "number": 10,
-        "type": "extrude",
-        "work_center": "WC-EXT-01",
-        "input": "dough",
-        "output": "raw",
-        "handling": "Sacks from mezzanine; load raw cart"
-      },
-      {
-        "number": 20,
-        "type": "bake",
-        "work_center": "WC-OVN-02",
-        "input": "raw",
-        "output": "baked",
-        "handling": "Floor worker loads and unloads a batch"
-      },
-      {
-        "number": 30,
-        "type": "coat",
-        "work_center": "WC-COT-01",
-        "input": "baked",
-        "output": "coated",
-        "handling": "Floor worker unloads cooked cart and loads coated wafers into an outbound cart"
-      },
-      {
-        "number": 40,
-        "type": "pack",
-        "work_center": "WC-PKG-01",
-        "input": "coated",
-        "output": "finished",
-        "handling": "Floor worker delivers coated wafers to Packaging WIP; cartons and pallets follow"
-      }
-    ],
-    "legacy_only": true
-  },
-  {
-    "id": "ROUTE-DOUGH-01-WC-MIX-01",
-    "description": "Wafer batter / Ingredient prep 01",
-    "version": 1,
-    "categories": [
-      "Chocolate wafers"
-    ],
-    "active": true,
-    "valid_from": 0,
-    "valid_to": 0,
-    "operations": [
-      {
-        "number": 10,
-        "type": "mix",
-        "work_center": "WC-MIX-01",
+        "type": "batter",
+        "work_center": "WC-BAT-01",
         "input": [
           "RM-FLOUR",
+          "RM-WATER",
           "RM-SUGAR",
           "RM-OIL",
-          "RM-WATER"
+          "RM-LECITHIN",
+          "RM-SODA",
+          "RM-SALT"
         ],
-        "output": "DOUGH-01",
-        "handling": "Shuttle replenishes the deck. Platform workers prepare sacks."
+        "output": "BATTER-01",
+        "handling": "The material handler stages ingredients; workers charge each batch. Batter is pumped to the holding tank."
       }
     ]
   },
   {
-    "id": "ROUTE-RAW-01-WC-EXT-01",
-    "description": "Formed raw wafer sheets / Extruder 01",
-    "version": 1,
-    "categories": [
-      "Chocolate wafers"
-    ],
-    "active": true,
-    "valid_from": 0,
-    "valid_to": 0,
-    "operations": [
-      {
-        "number": 10,
-        "type": "extrude",
-        "work_center": "WC-EXT-01",
-        "input": [
-          "DOUGH-01"
-        ],
-        "output": "RAW-01",
-        "handling": "Platform workers feed the hopper. Raw carts receive to wafer stock."
-      }
-    ]
-  },
-  {
-    "id": "ROUTE-BAKED-01-WC-OVN-01",
-    "description": "Baked wafer sheets / Oven 01",
+    "id": "ROUTE-BAKED-01-WC-WBL-01",
+    "description": "Baked wafer sheets / Wafer Baking Line 01",
     "version": 1,
     "categories": [
       "Chocolate wafers"
@@ -246,18 +42,18 @@
       {
         "number": 10,
         "type": "bake",
-        "work_center": "WC-OVN-01",
+        "work_center": "WC-WBL-01",
         "input": [
-          "RAW-01"
+          "BATTER-01"
         ],
         "output": "BAKED-01",
-        "handling": "Raw and baked carts move through the wafer stock dock."
+        "handling": "Batter is pumped from the holding tank. Carts take cooled sheets from the sheet cooler to stock."
       }
     ]
   },
   {
-    "id": "ROUTE-BAKED-01-WC-OVN-02",
-    "description": "Baked wafer sheets / Oven 02",
+    "id": "ROUTE-BAKED-01-WC-WBL-02",
+    "description": "Baked wafer sheets / Wafer Baking Line 02",
     "version": 1,
     "categories": [
       "Chocolate wafers"
@@ -269,18 +65,18 @@
       {
         "number": 10,
         "type": "bake",
-        "work_center": "WC-OVN-02",
+        "work_center": "WC-WBL-02",
         "input": [
-          "RAW-01"
+          "BATTER-01"
         ],
         "output": "BAKED-01",
-        "handling": "Raw and baked carts move through the wafer stock dock."
+        "handling": "Batter is pumped from the holding tank. Carts take cooled sheets from the sheet cooler to stock."
       }
     ]
   },
   {
-    "id": "ROUTE-COATED-1001-WC-COT-01",
-    "description": "Milk coated wafers / Coater 01",
+    "id": "ROUTE-CUT-CLS-WC-FIL-01",
+    "description": "Classic cocoa cream wafer fingers / Wafer Filling Line 01",
     "version": 1,
     "categories": [
       "Chocolate wafers"
@@ -291,20 +87,139 @@
     "operations": [
       {
         "number": 10,
-        "type": "coat",
-        "work_center": "WC-COT-01",
+        "type": "fill",
+        "work_center": "WC-FIL-01",
         "input": [
           "BAKED-01",
+          "CREAM-COC"
+        ],
+        "output": "CUT-CLS",
+        "handling": "Carts bring wafer sheets and cream from stock and take cut fingers back."
+      }
+    ]
+  },
+  {
+    "id": "ROUTE-CUT-VAN-WC-FIL-01",
+    "description": "Vanilla wafer fingers / Wafer Filling Line 01",
+    "version": 1,
+    "categories": [
+      "Filled wafers"
+    ],
+    "active": true,
+    "valid_from": 0,
+    "valid_to": 0,
+    "operations": [
+      {
+        "number": 10,
+        "type": "fill",
+        "work_center": "WC-FIL-01",
+        "input": [
+          "BAKED-01",
+          "CREAM-VAN"
+        ],
+        "output": "CUT-VAN",
+        "handling": "Carts bring wafer sheets and cream from stock and take cut fingers back."
+      }
+    ]
+  },
+  {
+    "id": "ROUTE-CUT-HAZ-WC-FIL-01",
+    "description": "Hazelnut wafer fingers / Wafer Filling Line 01",
+    "version": 1,
+    "categories": [
+      "Filled wafers"
+    ],
+    "active": true,
+    "valid_from": 0,
+    "valid_to": 0,
+    "operations": [
+      {
+        "number": 10,
+        "type": "fill",
+        "work_center": "WC-FIL-01",
+        "input": [
+          "BAKED-01",
+          "CREAM-HAZ"
+        ],
+        "output": "CUT-HAZ",
+        "handling": "Carts bring wafer sheets and cream from stock and take cut fingers back."
+      }
+    ]
+  },
+  {
+    "id": "ROUTE-CUT-COC-WC-FIL-01",
+    "description": "Cocoa wafer fingers / Wafer Filling Line 01",
+    "version": 1,
+    "categories": [
+      "Filled wafers"
+    ],
+    "active": true,
+    "valid_from": 0,
+    "valid_to": 0,
+    "operations": [
+      {
+        "number": 10,
+        "type": "fill",
+        "work_center": "WC-FIL-01",
+        "input": [
+          "BAKED-01",
+          "CREAM-COC"
+        ],
+        "output": "CUT-COC",
+        "handling": "Carts bring wafer sheets and cream from stock and take cut fingers back."
+      }
+    ]
+  },
+  {
+    "id": "ROUTE-CUT-HAZ-MINI-WC-FIL-01",
+    "description": "Mini hazelnut wafer bites / Wafer Filling Line 01",
+    "version": 1,
+    "categories": [
+      "Filled wafers"
+    ],
+    "active": true,
+    "valid_from": 0,
+    "valid_to": 0,
+    "operations": [
+      {
+        "number": 10,
+        "type": "fill",
+        "work_center": "WC-FIL-01",
+        "input": [
+          "BAKED-01",
+          "CREAM-HAZ"
+        ],
+        "output": "CUT-HAZ-MINI",
+        "handling": "Carts bring wafer sheets and cream from stock and take cut fingers back."
+      }
+    ]
+  },
+  {
+    "id": "ROUTE-TEMPERED-1001-WC-TMP-01",
+    "description": "Tempered milk coating / Coating Kitchen 01",
+    "version": 1,
+    "categories": [
+      "Chocolate wafers"
+    ],
+    "active": true,
+    "valid_from": 0,
+    "valid_to": 0,
+    "operations": [
+      {
+        "number": 10,
+        "type": "temper",
+        "work_center": "WC-TMP-01",
+        "input": [
           "RM-COAT-1001"
         ],
-        "output": "COATED-1001",
-        "handling": "Wafer carts serve intake and outfeed. The shuttle supplies coating."
+        "output": "TEMPERED-1001",
+        "handling": "The material handler stages coating blocks; workers charge the melter. Tempered coating is pumped to the enrober tanks."
       }
     ]
   },
   {
-    "id": "ROUTE-COATED-1001-WC-COT-02",
-    "description": "Milk coated wafers / Coater 02",
+    "id": "ROUTE-TEMPERED-1002-WC-TMP-01",
+    "description": "Tempered dark coating / Coating Kitchen 01",
     "version": 1,
     "categories": [
       "Chocolate wafers"
@@ -315,44 +230,19 @@
     "operations": [
       {
         "number": 10,
-        "type": "coat",
-        "work_center": "WC-COT-02",
+        "type": "temper",
+        "work_center": "WC-TMP-01",
         "input": [
-          "BAKED-01",
-          "RM-COAT-1001"
-        ],
-        "output": "COATED-1001",
-        "handling": "Wafer carts serve intake and outfeed. The shuttle supplies coating."
-      }
-    ]
-  },
-  {
-    "id": "ROUTE-COATED-1002-WC-COT-01",
-    "description": "Dark coated wafers / Coater 01",
-    "version": 1,
-    "categories": [
-      "Chocolate wafers"
-    ],
-    "active": true,
-    "valid_from": 0,
-    "valid_to": 0,
-    "operations": [
-      {
-        "number": 10,
-        "type": "coat",
-        "work_center": "WC-COT-01",
-        "input": [
-          "BAKED-01",
           "RM-COAT-1002"
         ],
-        "output": "COATED-1002",
-        "handling": "Wafer carts serve intake and outfeed. The shuttle supplies coating."
+        "output": "TEMPERED-1002",
+        "handling": "The material handler stages coating blocks; workers charge the melter. Tempered coating is pumped to the enrober tanks."
       }
     ]
   },
   {
-    "id": "ROUTE-COATED-1002-WC-COT-02",
-    "description": "Dark coated wafers / Coater 02",
+    "id": "ROUTE-TEMPERED-1003-WC-TMP-01",
+    "description": "Tempered white coating / Coating Kitchen 01",
     "version": 1,
     "categories": [
       "Chocolate wafers"
@@ -363,44 +253,19 @@
     "operations": [
       {
         "number": 10,
-        "type": "coat",
-        "work_center": "WC-COT-02",
+        "type": "temper",
+        "work_center": "WC-TMP-01",
         "input": [
-          "BAKED-01",
-          "RM-COAT-1002"
-        ],
-        "output": "COATED-1002",
-        "handling": "Wafer carts serve intake and outfeed. The shuttle supplies coating."
-      }
-    ]
-  },
-  {
-    "id": "ROUTE-COATED-1003-WC-COT-01",
-    "description": "White coated wafers / Coater 01",
-    "version": 1,
-    "categories": [
-      "Chocolate wafers"
-    ],
-    "active": true,
-    "valid_from": 0,
-    "valid_to": 0,
-    "operations": [
-      {
-        "number": 10,
-        "type": "coat",
-        "work_center": "WC-COT-01",
-        "input": [
-          "BAKED-01",
           "RM-COAT-1003"
         ],
-        "output": "COATED-1003",
-        "handling": "Wafer carts serve intake and outfeed. The shuttle supplies coating."
+        "output": "TEMPERED-1003",
+        "handling": "The material handler stages coating blocks; workers charge the melter. Tempered coating is pumped to the enrober tanks."
       }
     ]
   },
   {
-    "id": "ROUTE-COATED-1003-WC-COT-02",
-    "description": "White coated wafers / Coater 02",
+    "id": "ROUTE-TEMPERED-1004-WC-TMP-01",
+    "description": "Tempered hazelnut coating / Coating Kitchen 01",
     "version": 1,
     "categories": [
       "Chocolate wafers"
@@ -411,44 +276,42 @@
     "operations": [
       {
         "number": 10,
-        "type": "coat",
-        "work_center": "WC-COT-02",
+        "type": "temper",
+        "work_center": "WC-TMP-01",
         "input": [
-          "BAKED-01",
-          "RM-COAT-1003"
-        ],
-        "output": "COATED-1003",
-        "handling": "Wafer carts serve intake and outfeed. The shuttle supplies coating."
-      }
-    ]
-  },
-  {
-    "id": "ROUTE-COATED-1004-WC-COT-01",
-    "description": "Hazelnut coated wafers / Coater 01",
-    "version": 1,
-    "categories": [
-      "Chocolate wafers"
-    ],
-    "active": true,
-    "valid_from": 0,
-    "valid_to": 0,
-    "operations": [
-      {
-        "number": 10,
-        "type": "coat",
-        "work_center": "WC-COT-01",
-        "input": [
-          "BAKED-01",
           "RM-COAT-1004"
         ],
-        "output": "COATED-1004",
-        "handling": "Wafer carts serve intake and outfeed. The shuttle supplies coating."
+        "output": "TEMPERED-1004",
+        "handling": "The material handler stages coating blocks; workers charge the melter. Tempered coating is pumped to the enrober tanks."
       }
     ]
   },
   {
-    "id": "ROUTE-COATED-1005-WC-COT-01",
-    "description": "Strawberry coated wafers / Coater 01",
+    "id": "ROUTE-TEMPERED-1005-WC-TMP-01",
+    "description": "Tempered strawberry coating / Coating Kitchen 01",
+    "version": 1,
+    "categories": [
+      "Chocolate wafers"
+    ],
+    "active": true,
+    "valid_from": 0,
+    "valid_to": 0,
+    "operations": [
+      {
+        "number": 10,
+        "type": "temper",
+        "work_center": "WC-TMP-01",
+        "input": [
+          "RM-COAT-1005"
+        ],
+        "output": "TEMPERED-1005",
+        "handling": "The material handler stages coating blocks; workers charge the melter. Tempered coating is pumped to the enrober tanks."
+      }
+    ]
+  },
+  {
+    "id": "ROUTE-COATED-1001-WC-COL-01",
+    "description": "Milk coated cocoa cream wafers / Coating Line 01",
     "version": 1,
     "categories": [
       "Chocolate wafers"
@@ -460,19 +323,187 @@
       {
         "number": 10,
         "type": "coat",
-        "work_center": "WC-COT-01",
+        "work_center": "WC-COL-01",
         "input": [
-          "BAKED-01",
-          "RM-COAT-1005"
+          "CUT-CLS",
+          "TEMPERED-1001"
+        ],
+        "output": "COATED-1001",
+        "handling": "Carts bring fingers from stock and take cooled coated wafers back. Coating is pumped from the kitchen."
+      }
+    ]
+  },
+  {
+    "id": "ROUTE-COATED-1001-WC-COL-02",
+    "description": "Milk coated cocoa cream wafers / Coating Line 02",
+    "version": 1,
+    "categories": [
+      "Chocolate wafers"
+    ],
+    "active": true,
+    "valid_from": 0,
+    "valid_to": 0,
+    "operations": [
+      {
+        "number": 10,
+        "type": "coat",
+        "work_center": "WC-COL-02",
+        "input": [
+          "CUT-CLS",
+          "TEMPERED-1001"
+        ],
+        "output": "COATED-1001",
+        "handling": "Carts bring fingers from stock and take cooled coated wafers back. Coating is pumped from the kitchen."
+      }
+    ]
+  },
+  {
+    "id": "ROUTE-COATED-1002-WC-COL-01",
+    "description": "Dark coated cocoa cream wafers / Coating Line 01",
+    "version": 1,
+    "categories": [
+      "Chocolate wafers"
+    ],
+    "active": true,
+    "valid_from": 0,
+    "valid_to": 0,
+    "operations": [
+      {
+        "number": 10,
+        "type": "coat",
+        "work_center": "WC-COL-01",
+        "input": [
+          "CUT-CLS",
+          "TEMPERED-1002"
+        ],
+        "output": "COATED-1002",
+        "handling": "Carts bring fingers from stock and take cooled coated wafers back. Coating is pumped from the kitchen."
+      }
+    ]
+  },
+  {
+    "id": "ROUTE-COATED-1002-WC-COL-02",
+    "description": "Dark coated cocoa cream wafers / Coating Line 02",
+    "version": 1,
+    "categories": [
+      "Chocolate wafers"
+    ],
+    "active": true,
+    "valid_from": 0,
+    "valid_to": 0,
+    "operations": [
+      {
+        "number": 10,
+        "type": "coat",
+        "work_center": "WC-COL-02",
+        "input": [
+          "CUT-CLS",
+          "TEMPERED-1002"
+        ],
+        "output": "COATED-1002",
+        "handling": "Carts bring fingers from stock and take cooled coated wafers back. Coating is pumped from the kitchen."
+      }
+    ]
+  },
+  {
+    "id": "ROUTE-COATED-1003-WC-COL-01",
+    "description": "White coated cocoa cream wafers / Coating Line 01",
+    "version": 1,
+    "categories": [
+      "Chocolate wafers"
+    ],
+    "active": true,
+    "valid_from": 0,
+    "valid_to": 0,
+    "operations": [
+      {
+        "number": 10,
+        "type": "coat",
+        "work_center": "WC-COL-01",
+        "input": [
+          "CUT-CLS",
+          "TEMPERED-1003"
+        ],
+        "output": "COATED-1003",
+        "handling": "Carts bring fingers from stock and take cooled coated wafers back. Coating is pumped from the kitchen."
+      }
+    ]
+  },
+  {
+    "id": "ROUTE-COATED-1003-WC-COL-02",
+    "description": "White coated cocoa cream wafers / Coating Line 02",
+    "version": 1,
+    "categories": [
+      "Chocolate wafers"
+    ],
+    "active": true,
+    "valid_from": 0,
+    "valid_to": 0,
+    "operations": [
+      {
+        "number": 10,
+        "type": "coat",
+        "work_center": "WC-COL-02",
+        "input": [
+          "CUT-CLS",
+          "TEMPERED-1003"
+        ],
+        "output": "COATED-1003",
+        "handling": "Carts bring fingers from stock and take cooled coated wafers back. Coating is pumped from the kitchen."
+      }
+    ]
+  },
+  {
+    "id": "ROUTE-COATED-1004-WC-COL-01",
+    "description": "Hazelnut coated cocoa cream wafers / Coating Line 01",
+    "version": 1,
+    "categories": [
+      "Chocolate wafers"
+    ],
+    "active": true,
+    "valid_from": 0,
+    "valid_to": 0,
+    "operations": [
+      {
+        "number": 10,
+        "type": "coat",
+        "work_center": "WC-COL-01",
+        "input": [
+          "CUT-CLS",
+          "TEMPERED-1004"
+        ],
+        "output": "COATED-1004",
+        "handling": "Carts bring fingers from stock and take cooled coated wafers back. Coating is pumped from the kitchen."
+      }
+    ]
+  },
+  {
+    "id": "ROUTE-COATED-1005-WC-COL-01",
+    "description": "Strawberry coated cocoa cream wafers / Coating Line 01",
+    "version": 1,
+    "categories": [
+      "Chocolate wafers"
+    ],
+    "active": true,
+    "valid_from": 0,
+    "valid_to": 0,
+    "operations": [
+      {
+        "number": 10,
+        "type": "coat",
+        "work_center": "WC-COL-01",
+        "input": [
+          "CUT-CLS",
+          "TEMPERED-1005"
         ],
         "output": "COATED-1005",
-        "handling": "Wafer carts serve intake and outfeed. The shuttle supplies coating."
+        "handling": "Carts bring fingers from stock and take cooled coated wafers back. Coating is pumped from the kitchen."
       }
     ]
   },
   {
-    "id": "ROUTE-COATED-2001-WC-COT-01",
-    "description": "Milk chocolate vanilla cream wafer / Coater 01",
+    "id": "ROUTE-COATED-2001-WC-COL-01",
+    "description": "Milk chocolate vanilla cream wafer / Coating Line 01",
     "version": 1,
     "categories": [
       "Filled wafers"
@@ -484,19 +515,19 @@
       {
         "number": 10,
         "type": "coat",
-        "work_center": "WC-COT-01",
+        "work_center": "WC-COL-01",
         "input": [
           "CUT-VAN",
-          "RM-COAT-1001"
+          "TEMPERED-1001"
         ],
         "output": "COATED-2001",
-        "handling": "Wafer carts serve intake and outfeed. The shuttle supplies coating."
+        "handling": "Carts bring fingers from stock and take cooled coated wafers back. Coating is pumped from the kitchen."
       }
     ]
   },
   {
-    "id": "ROUTE-COATED-2001-WC-COT-02",
-    "description": "Milk chocolate vanilla cream wafer / Coater 02",
+    "id": "ROUTE-COATED-2001-WC-COL-02",
+    "description": "Milk chocolate vanilla cream wafer / Coating Line 02",
     "version": 1,
     "categories": [
       "Filled wafers"
@@ -508,19 +539,19 @@
       {
         "number": 10,
         "type": "coat",
-        "work_center": "WC-COT-02",
+        "work_center": "WC-COL-02",
         "input": [
           "CUT-VAN",
-          "RM-COAT-1001"
+          "TEMPERED-1001"
         ],
         "output": "COATED-2001",
-        "handling": "Wafer carts serve intake and outfeed. The shuttle supplies coating."
+        "handling": "Carts bring fingers from stock and take cooled coated wafers back. Coating is pumped from the kitchen."
       }
     ]
   },
   {
-    "id": "ROUTE-COATED-2002-WC-COT-01",
-    "description": "Dark chocolate hazelnut cream wafer / Coater 01",
+    "id": "ROUTE-COATED-2002-WC-COL-01",
+    "description": "Dark chocolate hazelnut cream wafer / Coating Line 01",
     "version": 1,
     "categories": [
       "Filled wafers"
@@ -532,19 +563,19 @@
       {
         "number": 10,
         "type": "coat",
-        "work_center": "WC-COT-01",
+        "work_center": "WC-COL-01",
         "input": [
           "CUT-HAZ",
-          "RM-COAT-1002"
+          "TEMPERED-1002"
         ],
         "output": "COATED-2002",
-        "handling": "Wafer carts serve intake and outfeed. The shuttle supplies coating."
+        "handling": "Carts bring fingers from stock and take cooled coated wafers back. Coating is pumped from the kitchen."
       }
     ]
   },
   {
-    "id": "ROUTE-COATED-2002-WC-COT-02",
-    "description": "Dark chocolate hazelnut cream wafer / Coater 02",
+    "id": "ROUTE-COATED-2002-WC-COL-02",
+    "description": "Dark chocolate hazelnut cream wafer / Coating Line 02",
     "version": 1,
     "categories": [
       "Filled wafers"
@@ -556,19 +587,19 @@
       {
         "number": 10,
         "type": "coat",
-        "work_center": "WC-COT-02",
+        "work_center": "WC-COL-02",
         "input": [
           "CUT-HAZ",
-          "RM-COAT-1002"
+          "TEMPERED-1002"
         ],
         "output": "COATED-2002",
-        "handling": "Wafer carts serve intake and outfeed. The shuttle supplies coating."
+        "handling": "Carts bring fingers from stock and take cooled coated wafers back. Coating is pumped from the kitchen."
       }
     ]
   },
   {
-    "id": "ROUTE-COATED-2003-WC-COT-01",
-    "description": "White chocolate cocoa cream wafer / Coater 01",
+    "id": "ROUTE-COATED-2003-WC-COL-01",
+    "description": "White chocolate cocoa cream wafer / Coating Line 01",
     "version": 1,
     "categories": [
       "Filled wafers"
@@ -580,19 +611,19 @@
       {
         "number": 10,
         "type": "coat",
-        "work_center": "WC-COT-01",
+        "work_center": "WC-COL-01",
         "input": [
           "CUT-COC",
-          "RM-COAT-1003"
+          "TEMPERED-1003"
         ],
         "output": "COATED-2003",
-        "handling": "Wafer carts serve intake and outfeed. The shuttle supplies coating."
+        "handling": "Carts bring fingers from stock and take cooled coated wafers back. Coating is pumped from the kitchen."
       }
     ]
   },
   {
-    "id": "ROUTE-COATED-2003-WC-COT-02",
-    "description": "White chocolate cocoa cream wafer / Coater 02",
+    "id": "ROUTE-COATED-2003-WC-COL-02",
+    "description": "White chocolate cocoa cream wafer / Coating Line 02",
     "version": 1,
     "categories": [
       "Filled wafers"
@@ -604,13 +635,13 @@
       {
         "number": 10,
         "type": "coat",
-        "work_center": "WC-COT-02",
+        "work_center": "WC-COL-02",
         "input": [
           "CUT-COC",
-          "RM-COAT-1003"
+          "TEMPERED-1003"
         ],
         "output": "COATED-2003",
-        "handling": "Wafer carts serve intake and outfeed. The shuttle supplies coating."
+        "handling": "Carts bring fingers from stock and take cooled coated wafers back. Coating is pumped from the kitchen."
       }
     ]
   },
@@ -693,357 +724,9 @@
     ]
   },
   {
-    "id": "ROUTE-BLOCK-VAN-WC-SPR-01",
-    "description": "Vanilla filled wafer block / Cream Spreader 01",
-    "version": 1,
-    "categories": [
-      "Filled wafers"
-    ],
-    "active": true,
-    "valid_from": 0,
-    "valid_to": 0,
-    "operations": [
-      {
-        "number": 10,
-        "type": "spread",
-        "work_center": "WC-SPR-01",
-        "input": [
-          "BAKED-01",
-          "CREAM-VAN"
-        ],
-        "output": "BLOCK-VAN",
-        "handling": "Workers deliver reserved components and return completed product to wafer stock."
-      }
-    ]
-  },
-  {
-    "id": "ROUTE-BLOCK-HAZ-WC-SPR-01",
-    "description": "Hazelnut filled wafer block / Cream Spreader 01",
-    "version": 1,
-    "categories": [
-      "Filled wafers"
-    ],
-    "active": true,
-    "valid_from": 0,
-    "valid_to": 0,
-    "operations": [
-      {
-        "number": 10,
-        "type": "spread",
-        "work_center": "WC-SPR-01",
-        "input": [
-          "BAKED-01",
-          "CREAM-HAZ"
-        ],
-        "output": "BLOCK-HAZ",
-        "handling": "Workers deliver reserved components and return completed product to wafer stock."
-      }
-    ]
-  },
-  {
-    "id": "ROUTE-BLOCK-COC-WC-SPR-01",
-    "description": "Cocoa filled wafer block / Cream Spreader 01",
-    "version": 1,
-    "categories": [
-      "Filled wafers"
-    ],
-    "active": true,
-    "valid_from": 0,
-    "valid_to": 0,
-    "operations": [
-      {
-        "number": 10,
-        "type": "spread",
-        "work_center": "WC-SPR-01",
-        "input": [
-          "BAKED-01",
-          "CREAM-COC"
-        ],
-        "output": "BLOCK-COC",
-        "handling": "Workers deliver reserved components and return completed product to wafer stock."
-      }
-    ]
-  },
-  {
-    "id": "ROUTE-CUT-VAN-WC-CUT-01",
-    "description": "Vanilla wafer fingers / Wafer Cutter 01",
-    "version": 1,
-    "categories": [
-      "Filled wafers"
-    ],
-    "active": true,
-    "valid_from": 0,
-    "valid_to": 0,
-    "operations": [
-      {
-        "number": 10,
-        "type": "cut",
-        "work_center": "WC-CUT-01",
-        "input": [
-          "BLOCK-VAN"
-        ],
-        "output": "CUT-VAN",
-        "handling": "Workers deliver reserved components and return completed product to wafer stock."
-      }
-    ]
-  },
-  {
-    "id": "ROUTE-CUT-HAZ-WC-CUT-01",
-    "description": "Hazelnut wafer fingers / Wafer Cutter 01",
-    "version": 1,
-    "categories": [
-      "Filled wafers"
-    ],
-    "active": true,
-    "valid_from": 0,
-    "valid_to": 0,
-    "operations": [
-      {
-        "number": 10,
-        "type": "cut",
-        "work_center": "WC-CUT-01",
-        "input": [
-          "BLOCK-HAZ"
-        ],
-        "output": "CUT-HAZ",
-        "handling": "Workers deliver reserved components and return completed product to wafer stock."
-      }
-    ]
-  },
-  {
-    "id": "ROUTE-CUT-COC-WC-CUT-01",
-    "description": "Cocoa wafer fingers / Wafer Cutter 01",
-    "version": 1,
-    "categories": [
-      "Filled wafers"
-    ],
-    "active": true,
-    "valid_from": 0,
-    "valid_to": 0,
-    "operations": [
-      {
-        "number": 10,
-        "type": "cut",
-        "work_center": "WC-CUT-01",
-        "input": [
-          "BLOCK-COC"
-        ],
-        "output": "CUT-COC",
-        "handling": "Workers deliver reserved components and return completed product to wafer stock."
-      }
-    ]
-  },
-  {
-    "id": "ROUTE-CUT-HAZ-MINI-WC-CUT-01",
-    "description": "Mini hazelnut wafer bites / Wafer Cutter 01",
-    "version": 1,
-    "categories": [
-      "Filled wafers"
-    ],
-    "active": true,
-    "valid_from": 0,
-    "valid_to": 0,
-    "operations": [
-      {
-        "number": 10,
-        "type": "cut",
-        "work_center": "WC-CUT-01",
-        "input": [
-          "BLOCK-HAZ"
-        ],
-        "output": "CUT-HAZ-MINI",
-        "handling": "Workers deliver reserved components and return completed product to wafer stock."
-      }
-    ]
-  },
-  {
-    "id": "ROUTE-COOLED-1001-WC-CLG-01",
-    "description": "Cooled milk coated wafers / Cooling Tunnel 01",
-    "version": 1,
-    "categories": [
-      "Chocolate wafers"
-    ],
-    "active": true,
-    "valid_from": 0,
-    "valid_to": 0,
-    "operations": [
-      {
-        "number": 10,
-        "type": "cool",
-        "work_center": "WC-CLG-01",
-        "input": [
-          "COATED-1001"
-        ],
-        "output": "COOLED-1001",
-        "handling": "Workers deliver reserved components and return completed product to wafer stock."
-      }
-    ]
-  },
-  {
-    "id": "ROUTE-COOLED-1002-WC-CLG-01",
-    "description": "Cooled dark coated wafers / Cooling Tunnel 01",
-    "version": 1,
-    "categories": [
-      "Chocolate wafers"
-    ],
-    "active": true,
-    "valid_from": 0,
-    "valid_to": 0,
-    "operations": [
-      {
-        "number": 10,
-        "type": "cool",
-        "work_center": "WC-CLG-01",
-        "input": [
-          "COATED-1002"
-        ],
-        "output": "COOLED-1002",
-        "handling": "Workers deliver reserved components and return completed product to wafer stock."
-      }
-    ]
-  },
-  {
-    "id": "ROUTE-COOLED-1003-WC-CLG-01",
-    "description": "Cooled white coated wafers / Cooling Tunnel 01",
-    "version": 1,
-    "categories": [
-      "Chocolate wafers"
-    ],
-    "active": true,
-    "valid_from": 0,
-    "valid_to": 0,
-    "operations": [
-      {
-        "number": 10,
-        "type": "cool",
-        "work_center": "WC-CLG-01",
-        "input": [
-          "COATED-1003"
-        ],
-        "output": "COOLED-1003",
-        "handling": "Workers deliver reserved components and return completed product to wafer stock."
-      }
-    ]
-  },
-  {
-    "id": "ROUTE-COOLED-1004-WC-CLG-01",
-    "description": "Cooled hazelnut coated wafers / Cooling Tunnel 01",
-    "version": 1,
-    "categories": [
-      "Chocolate wafers"
-    ],
-    "active": true,
-    "valid_from": 0,
-    "valid_to": 0,
-    "operations": [
-      {
-        "number": 10,
-        "type": "cool",
-        "work_center": "WC-CLG-01",
-        "input": [
-          "COATED-1004"
-        ],
-        "output": "COOLED-1004",
-        "handling": "Workers deliver reserved components and return completed product to wafer stock."
-      }
-    ]
-  },
-  {
-    "id": "ROUTE-COOLED-1005-WC-CLG-01",
-    "description": "Cooled strawberry coated wafers / Cooling Tunnel 01",
-    "version": 1,
-    "categories": [
-      "Chocolate wafers"
-    ],
-    "active": true,
-    "valid_from": 0,
-    "valid_to": 0,
-    "operations": [
-      {
-        "number": 10,
-        "type": "cool",
-        "work_center": "WC-CLG-01",
-        "input": [
-          "COATED-1005"
-        ],
-        "output": "COOLED-1005",
-        "handling": "Workers deliver reserved components and return completed product to wafer stock."
-      }
-    ]
-  },
-  {
-    "id": "ROUTE-COOLED-2001-WC-CLG-01",
-    "description": "Cooled milk chocolate vanilla cream wafer / Cooling Tunnel 01",
-    "version": 1,
-    "categories": [
-      "Filled wafers"
-    ],
-    "active": true,
-    "valid_from": 0,
-    "valid_to": 0,
-    "operations": [
-      {
-        "number": 10,
-        "type": "cool",
-        "work_center": "WC-CLG-01",
-        "input": [
-          "COATED-2001"
-        ],
-        "output": "COOLED-2001",
-        "handling": "Workers deliver reserved components and return completed product to wafer stock."
-      }
-    ]
-  },
-  {
-    "id": "ROUTE-COOLED-2002-WC-CLG-01",
-    "description": "Cooled dark chocolate hazelnut cream wafer / Cooling Tunnel 01",
-    "version": 1,
-    "categories": [
-      "Filled wafers"
-    ],
-    "active": true,
-    "valid_from": 0,
-    "valid_to": 0,
-    "operations": [
-      {
-        "number": 10,
-        "type": "cool",
-        "work_center": "WC-CLG-01",
-        "input": [
-          "COATED-2002"
-        ],
-        "output": "COOLED-2002",
-        "handling": "Workers deliver reserved components and return completed product to wafer stock."
-      }
-    ]
-  },
-  {
-    "id": "ROUTE-COOLED-2003-WC-CLG-01",
-    "description": "Cooled white chocolate cocoa cream wafer / Cooling Tunnel 01",
-    "version": 1,
-    "categories": [
-      "Filled wafers"
-    ],
-    "active": true,
-    "valid_from": 0,
-    "valid_to": 0,
-    "operations": [
-      {
-        "number": 10,
-        "type": "cool",
-        "work_center": "WC-CLG-01",
-        "input": [
-          "COATED-2003"
-        ],
-        "output": "COOLED-2003",
-        "handling": "Workers deliver reserved components and return completed product to wafer stock."
-      }
-    ]
-  },
-  {
     "id": "ROUTE-FG-1001-WC-PKG-02",
     "description": "Classic Milk Chocolate Wafer / Packaging Line 02",
-    "version": 2,
+    "version": 3,
     "categories": [
       "Chocolate wafers"
     ],
@@ -1056,7 +739,7 @@
         "type": "pack",
         "work_center": "WC-PKG-02",
         "input": [
-          "COOLED-1001",
+          "COATED-1001",
           "PK-WRAP",
           "PK-BOX-1001",
           "PK-LABEL-1001",
@@ -1070,7 +753,7 @@
   {
     "id": "ROUTE-FG-1002-WC-PKG-02",
     "description": "Dark Chocolate Wafer / Packaging Line 02",
-    "version": 2,
+    "version": 3,
     "categories": [
       "Chocolate wafers"
     ],
@@ -1083,7 +766,7 @@
         "type": "pack",
         "work_center": "WC-PKG-02",
         "input": [
-          "COOLED-1002",
+          "COATED-1002",
           "PK-WRAP",
           "PK-BOX-1002",
           "PK-LABEL-1002",
@@ -1097,7 +780,7 @@
   {
     "id": "ROUTE-FG-1003-WC-PKG-02",
     "description": "White Chocolate Wafer / Packaging Line 02",
-    "version": 2,
+    "version": 3,
     "categories": [
       "Chocolate wafers"
     ],
@@ -1110,7 +793,7 @@
         "type": "pack",
         "work_center": "WC-PKG-02",
         "input": [
-          "COOLED-1003",
+          "COATED-1003",
           "PK-WRAP",
           "PK-BOX-1003",
           "PK-LABEL-1003",
@@ -1124,7 +807,7 @@
   {
     "id": "ROUTE-FG-2001-WC-PKG-01",
     "description": "Milk Chocolate Vanilla Cream Wafer / Packaging 01",
-    "version": 2,
+    "version": 3,
     "categories": [
       "Filled wafers"
     ],
@@ -1137,7 +820,7 @@
         "type": "pack",
         "work_center": "WC-PKG-01",
         "input": [
-          "COOLED-2001",
+          "COATED-2001",
           "PK-WRAP",
           "PK-BOX-2001",
           "PK-LABEL-2001",
@@ -1151,7 +834,7 @@
   {
     "id": "ROUTE-FG-2001-WC-PKG-02",
     "description": "Milk Chocolate Vanilla Cream Wafer / Packaging Line 02",
-    "version": 2,
+    "version": 3,
     "categories": [
       "Filled wafers"
     ],
@@ -1164,7 +847,7 @@
         "type": "pack",
         "work_center": "WC-PKG-02",
         "input": [
-          "COOLED-2001",
+          "COATED-2001",
           "PK-WRAP",
           "PK-BOX-2001",
           "PK-LABEL-2001",
@@ -1178,7 +861,7 @@
   {
     "id": "ROUTE-FG-2002-WC-PKG-01",
     "description": "Dark Chocolate Hazelnut Cream Wafer / Packaging 01",
-    "version": 2,
+    "version": 3,
     "categories": [
       "Filled wafers"
     ],
@@ -1191,7 +874,7 @@
         "type": "pack",
         "work_center": "WC-PKG-01",
         "input": [
-          "COOLED-2002",
+          "COATED-2002",
           "PK-WRAP",
           "PK-BOX-2002",
           "PK-LABEL-2002",
@@ -1205,7 +888,7 @@
   {
     "id": "ROUTE-FG-2002-WC-PKG-02",
     "description": "Dark Chocolate Hazelnut Cream Wafer / Packaging Line 02",
-    "version": 2,
+    "version": 3,
     "categories": [
       "Filled wafers"
     ],
@@ -1218,7 +901,7 @@
         "type": "pack",
         "work_center": "WC-PKG-02",
         "input": [
-          "COOLED-2002",
+          "COATED-2002",
           "PK-WRAP",
           "PK-BOX-2002",
           "PK-LABEL-2002",
@@ -1232,7 +915,7 @@
   {
     "id": "ROUTE-FG-2003-WC-PKG-01",
     "description": "White Chocolate Cocoa Cream Wafer / Packaging 01",
-    "version": 2,
+    "version": 3,
     "categories": [
       "Filled wafers"
     ],
@@ -1245,7 +928,7 @@
         "type": "pack",
         "work_center": "WC-PKG-01",
         "input": [
-          "COOLED-2003",
+          "COATED-2003",
           "PK-WRAP",
           "PK-BOX-2003",
           "PK-LABEL-2003",
@@ -1259,7 +942,7 @@
   {
     "id": "ROUTE-FG-2003-WC-PKG-02",
     "description": "White Chocolate Cocoa Cream Wafer / Packaging Line 02",
-    "version": 2,
+    "version": 3,
     "categories": [
       "Filled wafers"
     ],
@@ -1272,7 +955,7 @@
         "type": "pack",
         "work_center": "WC-PKG-02",
         "input": [
-          "COOLED-2003",
+          "COATED-2003",
           "PK-WRAP",
           "PK-BOX-2003",
           "PK-LABEL-2003",
@@ -1367,7 +1050,7 @@
   {
     "id": "ROUTE-FG-1001-WC-PKG-01",
     "description": "Classic Milk Chocolate Wafer / Packaging Line 01",
-    "version": 1,
+    "version": 2,
     "categories": [
       "Chocolate wafers"
     ],
@@ -1380,7 +1063,7 @@
         "type": "pack",
         "work_center": "WC-PKG-01",
         "input": [
-          "COOLED-1001",
+          "COATED-1001",
           "PK-WRAP",
           "PK-BOX-1001",
           "PK-LABEL-1001",
@@ -1394,7 +1077,7 @@
   {
     "id": "ROUTE-FG-1002-WC-PKG-01",
     "description": "Dark Chocolate Wafer / Packaging Line 01",
-    "version": 1,
+    "version": 2,
     "categories": [
       "Chocolate wafers"
     ],
@@ -1407,7 +1090,7 @@
         "type": "pack",
         "work_center": "WC-PKG-01",
         "input": [
-          "COOLED-1002",
+          "COATED-1002",
           "PK-WRAP",
           "PK-BOX-1002",
           "PK-LABEL-1002",
@@ -1421,7 +1104,7 @@
   {
     "id": "ROUTE-FG-1003-WC-PKG-01",
     "description": "White Chocolate Wafer / Packaging Line 01",
-    "version": 1,
+    "version": 2,
     "categories": [
       "Chocolate wafers"
     ],
@@ -1434,7 +1117,7 @@
         "type": "pack",
         "work_center": "WC-PKG-01",
         "input": [
-          "COOLED-1003",
+          "COATED-1003",
           "PK-WRAP",
           "PK-BOX-1003",
           "PK-LABEL-1003",
@@ -1448,7 +1131,7 @@
   {
     "id": "ROUTE-FG-1004-WC-PKG-01",
     "description": "Hazelnut Chocolate Wafer / Packaging Line 01",
-    "version": 1,
+    "version": 2,
     "categories": [
       "Chocolate wafers"
     ],
@@ -1461,7 +1144,7 @@
         "type": "pack",
         "work_center": "WC-PKG-01",
         "input": [
-          "COOLED-1004",
+          "COATED-1004",
           "PK-WRAP",
           "PK-BOX-1004",
           "PK-LABEL-1004",
@@ -1475,7 +1158,7 @@
   {
     "id": "ROUTE-FG-1005-WC-PKG-01",
     "description": "Strawberry Chocolate Wafer / Packaging Line 01",
-    "version": 1,
+    "version": 2,
     "categories": [
       "Chocolate wafers"
     ],
@@ -1488,7 +1171,7 @@
         "type": "pack",
         "work_center": "WC-PKG-01",
         "input": [
-          "COOLED-1005",
+          "COATED-1005",
           "PK-WRAP",
           "PK-BOX-1005",
           "PK-LABEL-1005",

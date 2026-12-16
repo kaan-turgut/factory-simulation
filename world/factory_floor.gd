@@ -5,6 +5,7 @@ const Line = preload("res://simulation/production_line.gd")
 const Layout = Line.Layout
 const Primitives = preload("res://world/primitives.gd")
 const Equipment = preload("res://world/equipment_view.gd")
+const Semi = preload("res://world/semi_models.gd")
 const Logistics = preload("res://world/logistics_view.gd")
 const Stock = preload("res://world/stock_models.gd")
 const Processing = preload("res://world/processing_models.gd")
@@ -14,6 +15,7 @@ const Hall = preload("res://world/hall_models.gd")
 const LineModels = preload("res://world/line_models.gd")
 const GumModels = preload("res://world/gum_models.gd")
 const NutModels = preload("res://world/nut_models.gd")
+const WaferModels = preload("res://world/wafer_models.gd")
 const Site = preload("res://world/site_models.gd")
 const Grounds = preload("res://world/grounds_models.gd")
 const DayNight = preload("res://world/day_night.gd")
@@ -31,10 +33,14 @@ const OVEN_RED := Color("#a85d4b")
 const COCOA := Color("#745148")
 const SAFETY := Color("#edbf64")
 const CELL_ART := {
+	&"BatterMixer": ["Batter Mixer 01", Color("#6f8fa6")],
+	&"BakingLine01": ["Wafer Baking Line 01", Color("#a85d4b")],
+	&"BakingLine02": ["Wafer Baking Line 02", Color("#a85d4b")],
 	&"CreamMixer": ["Cream Mixer 01", Color("#b79b66")],
-	&"Spreader": ["Cream Spreader 01", Color("#7b9a79")],
-	&"Cutter": ["Wafer Cutter 01", Color("#bf8750")],
-	&"CoolingTunnel": ["Cooling Tunnel 01", Color("#568ea3")],
+	&"FillingLine": ["Wafer Filling Line 01", Color("#7b9a79")],
+	&"CoatingKitchen": ["Coating Kitchen 01", Color("#8a5a44")],
+	&"CoatingLine01": ["Coating Line 01", Color("#745148")],
+	&"CoatingLine02": ["Coating Line 02", Color("#745148")],
 	&"Packer02": ["Packaging Line 02", Color("#806c99")],
 	&"GumMixer": ["Gum Mixer 01", Color("#4f9fa8")],
 	&"GumSheeter": ["Gum Sheeter 01", Color("#5f86c4")],
@@ -54,7 +60,15 @@ const PACKING_CELLS := [&"Packer02", &"WalletPacker", &"BottleFiller", &"PouchPa
 ## Cells whose order colours their totes, pans or pieces.
 const TINTED_CELLS := GUM_CELLS + [&"NutRoaster"]
 ## Outfeed tables that do not sit behind the machine: centre of the table top.
-const TRAYS := {&"NutRoaster": Vector3(1.15, 0.77, -1.92), &"PouchPacker": Vector3(0.45, 0.95, -1.5)}
+const TRAYS := {&"NutRoaster": Vector3(1.15, 0.77, -1.92), &"PouchPacker": Vector3(0.45, 0.95, -1.5),
+	&"BakingLine01": Vector3(10.9, 0.95, -1.62), &"BakingLine02": Vector3(10.9, 0.95, -1.62)}
+## Inline lines and tank-fed stations show their product on their own models, not on an outfeed table.
+## Semi-finished container on each cell's outfeed table (semi_models.gd): the cell's output.
+const OUTFEED_KINDS := {&"CreamMixer": "cream", &"GumMixer": "mass", &"GumSheeter": "cores", &"FruitFormer": "cores",
+	&"GumConditioner": "centres", &"GumPan01": "coated", &"GumPan02": "coated", &"GumPan03": "coated", &"NutRoaster": "kernels"}
+## Packers' skeletons only animate while the camera is within this distance of their line.
+const PACKER_RANGE := 70.0
+const NO_TRAY := [&"BatterMixer", &"FillingLine", &"CoatingKitchen", &"CoatingLine01", &"CoatingLine02"]
 
 var layout: Layout
 var _draw := Primitives.new()
@@ -65,11 +79,21 @@ var _gum := GumModels.new(_industrial)
 var _gum_mixer: GumModels.MixerModel
 var _pans: Dictionary[StringName, GumModels.PanModel] = {}
 var _tunnel_marks: Dictionary[StringName, Array] = {}
-var _slot_tints: Dictionary[StringName, StandardMaterial3D] = {}
+## What each cell's outfeed containers were last dressed with (material code).
+var _outfeed_codes: Dictionary[StringName, String] = {}
+## Packer 01's WIP shelf: container sets by kind and the input it shows.
+var _pack_wip_sets: Dictionary[String, Array] = {}
+var _pack_wip_code := ""
 var _gum_supplies: Array[Node3D] = []
 var _syrup_totes: Array[Node3D] = []
 var _gum_cartons: Array[Node3D] = []
 var _nuts := NutModels.new(_industrial)
+var _wafer := WaferModels.new(_industrial)
+var _batter_mixer: WaferModels.MixerModel
+var _kitchen: WaferModels.KitchenModel
+var _filling: WaferModels.FillingModel
+var _baking: Dictionary[StringName, WaferModels.BakingModel] = {}
+var _coating: Dictionary[StringName, WaferModels.CoatingModel] = {}
 var _roaster: NutModels.RoasterModel
 var _pouch_packer: NutModels.PackerModel
 var _nut_supplies: Array[Node3D] = []
@@ -79,13 +103,8 @@ var _logistics: Logistics
 var _staged: Array[Stock.PalletView] = []
 var _stored: Array[Stock.PalletView] = []
 var _warehouse_markers: Array[MeshInstance3D] = []
-var _oven_doors := {}
-## SFG area holders by stock kind ("boxed", "sheet", "cream", "gum"): MultiMeshInstance3D lists.
+## SFG area holders by container kind (semi_models.gd: "sheets", "cream", "fingers", …): MultiMeshInstance3D lists.
 var _sfg_holders := {}
-var _oven_heaters := {}
-var _oven_models := {}
-var _auger: Node3D
-var _enrobers := {}
 var _hall: Hall
 var _route_overlay: Node3D
 var _raw_groups: Array[Node3D] = []
@@ -95,9 +114,7 @@ var _raw_decks: MultiMesh
 var _raw_cases: MultiMesh
 var _raw_sacks: MultiMesh
 var _pallet_picks: Array[Equipment] = []
-var _freight_cage: Node3D
 var _raw_revision := -1
-var _coating_colors := {}
 var _erp_enabled := false
 var _cream_motor: Node3D
 var _processing_models: Dictionary[StringName, Processing] = {}
@@ -115,19 +132,21 @@ func configure(floor_plan: Layout, erp_enabled: bool = false) -> void:
 	_raw_decks = null
 	_pallet_picks.clear()
 	_raw_revision = -1
-	_coating_colors.clear()
 	_route_overlay = null
-	_oven_doors.clear()
-	_oven_models.clear()
-	_oven_heaters.clear()
-	_enrobers.clear()
+	_batter_mixer = null
+	_kitchen = null
+	_filling = null
+	_baking.clear()
+	_coating.clear()
 	_processing_models.clear()
 	_warehouse_views.clear()
 	_tunnel_marks.clear()
 	_cream_supplies.clear()
+	_outfeed_codes.clear()
+	_pack_wip_sets.clear()
+	_pack_wip_code = ""
 	_gum_mixer = null
 	_pans.clear()
-	_slot_tints.clear()
 	_gum_supplies.clear()
 	_syrup_totes.clear()
 	_gum_cartons.clear()
@@ -144,21 +163,14 @@ func configure(floor_plan: Layout, erp_enabled: bool = false) -> void:
 	_stored.clear()
 	_warehouse_markers.clear()
 	_build_hall()
-	_build_platform()
-	_build_extruder()
-	_build_oven(&"Oven", "Oven 01")
-	_build_coater(&"Coater", "Coater 01")
-	if _erp_enabled:
-		_build_oven(&"Oven02", "Oven 02")
-		_build_coater(&"Coater02", "Coater 02")
 	_build_packer()
 	_build_palletizing()
 	_build_warehouse()
-	if _erp_enabled:
-		_build_pack_wip()
-		_build_raw_warehouse()
-		_build_sfg_warehouse()
-		for id: StringName in CELL_ART:
+	_build_pack_wip()
+	_build_raw_warehouse()
+	_build_sfg_warehouse()
+	for id: StringName in CELL_ART:
+		if layout.objects.has(id):
 			_build_cell(id)
 	Site.new().build(self, layout, _industrial, _draw, _stock)
 	var grounds := Grounds.new()
@@ -168,7 +180,6 @@ func configure(floor_plan: Layout, erp_enabled: bool = false) -> void:
 	for station in _equipment.values():
 		_draw.batch_static(station, [station.beacon])
 	_logistics = Logistics.new(self, _draw, _stock, _erp_enabled, _industrial)
-	_logistics.freight_cage = _freight_cage
 	_audio = MachineAudio.new()
 	add_child(_audio)
 	_audio.configure(_equipment)
@@ -207,27 +218,11 @@ func select(id: StringName) -> void:
 
 
 func refresh(line: Line) -> void:
-	_machine(&"Extruder", "02  Extruder", line.extruder)
-	_machine(&"Coater", "Coater 01", line.coater)
-	if _erp_enabled:
-		_machine(&"Coater02", "Coater 02", line.coaters[&"Coater02"])
-		_equipment[&"Coater02"].fill_slots(line.coater_inputs[&"Coater02"].occupancy())
-		_refresh_oven(&"Oven02", "Oven 02", line.ovens[&"Oven02"])
-		var buffer := _equipment[&"PackagingWIP"]
-		buffer.update_machine("Packaging WIP", "%.0f / %.0f kg" % [line.pack_wip.quantity, line.pack_wip.capacity], Palette.SFG)
-		buffer.fill_slots(line.pack_wip.occupancy())
+	var buffer := _equipment[&"PackagingWIP"]
+	buffer.update_machine("Packaging WIP", "%.0f / %.0f kg" % [line.pack_wip.quantity, line.pack_wip.capacity], Palette.SFG)
+	buffer.fill_slots(line.pack_wip.occupancy())
 	_machine(&"Packer", "05  Packaging", line.packer)
 	_processing_models[&"Packer"].show_loads(line.packer.state == Line.Machine.State.RUNNING)
-	var hopper_text := "%0.0f / %0.0f kg" % [line.hopper.quantity, line.hopper.capacity]
-	if _erp_enabled and line.erp.explicit_planning:
-		var prepared := 0.0
-		for quantity in line.erp.balances["SFG-DECK"].values():
-			prepared += float(quantity)
-		hopper_text = "%.0f kg dough stock · %s in hopper" % [prepared, hopper_text]
-	_equipment[&"Hopper"].update_machine("01  Ingredients", hopper_text, Color("#b7cef0"))
-	_equipment[&"Hopper"].fill_slots(line.hopper.occupancy())
-	_equipment[&"Coater"].fill_slots(line.cooked_input.occupancy())
-	_refresh_oven(&"Oven", "Oven 01", line.oven)
 	_equipment[&"Palletizer"].update_machine("06  Palletizing", "%d full" % line.pallets_ready(), Palette.FG)
 	_equipment[&"Warehouse"].update_machine("07  FG warehouse", "%d / %d pallets" % [
 		line.warehouse_count(), line.warehouse.size()], Palette.FG)
@@ -243,7 +238,8 @@ func refresh(line: Line) -> void:
 		if _stored[index] != null:
 			_stored[index].refresh(pallet)
 		if _erp_enabled:
-			_pallet_picks[index].set_active(pallet != null)
+			if index < _pallet_picks.size():
+				_pallet_picks[index].set_active(pallet != null)
 		var marker := Color("#555d63")
 		if pallet != null:
 			marker = Palette.RUNNING.darkened(0.35)
@@ -258,46 +254,15 @@ func refresh(line: Line) -> void:
 	if line.erp != null and _erp_enabled:
 		_refresh_erp(line)
 		_refresh_cells(line)
-		for id: StringName in _enrobers:
-			var order := line.order_at(id)
-			var coating: String = order.get("recipe", {}).get("spec", {}).get("coating_color", "")
-			if Color.html_is_valid(coating):
-				_enrobers[id].tint(Color(coating))
 
 
 func animate(line: Line, delta: float) -> void:
 	_logistics.animate(line, delta)
-	_auger.rotation.x = fposmod(line.extruder.total_output * 0.28, TAU)
 	_processing_models[&"Packer"].animate(line.packer.state == Line.Machine.State.RUNNING, delta)
 	for room in _warehouse_views:
 		room.animate(line, delta)
-	_animate_station(line, &"Oven", &"Coater", line.oven, line.coater, delta)
-	if _erp_enabled:
-		_animate_station(line, &"Oven02", &"Coater02", line.ovens[&"Oven02"], line.coaters[&"Coater02"], delta)
+	if line.erp != null:
 		_animate_cells(line, delta)
-
-
-func _refresh_oven(id: StringName, title: String, machine: Line.Oven) -> void:
-	var cooking := machine.state == Line.Oven.State.COOKING
-	var tint := Palette.BLOCKED if cooking else Palette.IDLE
-	if machine.state in [Line.Oven.State.READY, Line.Oven.State.UNLOADING]:
-		tint = Palette.RUNNING
-	_equipment[id].update_machine(title, machine.state_title(), tint)
-	_oven_heaters[id].visible = cooking
-	# Trays fill as the batch is loaded: raw sheets while loading, baked from cooking onwards.
-	_oven_models[id].show_load(machine.stock.occupancy(), machine.state != Line.Oven.State.LOADING
-		and machine.state != Line.Oven.State.IDLE)
-
-
-func _animate_station(line: Line, oven_id: StringName, coat_id: StringName, oven: Line.Oven, coater: Line.Machine, delta: float) -> void:
-	_enrobers[coat_id].animate(coater.total_output, coater.state == Line.Machine.State.RUNNING)
-	var worker := line.find_operator(oven.owner) if oven.owner != &"" else null
-	var opening := worker != null and worker.state in [Line.Operator.State.LOADING, Line.Operator.State.UNLOADING]
-	var door: Node3D = _oven_doors[oven_id]
-	if line.elapsed_ticks == 0:
-		door.rotation.y = 0.0
-	elif line.playing:
-		door.rotation.y = lerpf(door.rotation.y, -1.30 if opening else 0.0, 1.0 - exp(-9.0 * delta))
 
 
 func show_route(order: Dictionary) -> void:
@@ -315,8 +280,12 @@ func show_route(order: Dictionary) -> void:
 	for op in order.route.operations:
 		if op.type == "pack" and op.equipment == "Packer":
 			steps.append([&"PackagingWIP", "Cart delivery · WIP"])
-		elif op.type in ["spread", "cut", "cool", "gum_form", "gum_condition", "gum_coat"] or StringName(op.equipment) in PACKING_CELLS:
+		elif op.type in ["fill", "coat", "gum_form", "gum_condition", "gum_coat"] or StringName(op.equipment) in PACKING_CELLS:
 			steps.append([&"SFGWarehouse", "Reserved semi-finished stock"])
+		if op.type == "bake":
+			steps.append([&"BatterMixer", "Batter holding tank"])
+		elif op.type == "coat":
+			steps.append([&"CoatingKitchen", "Tempered coating tanks"])
 		steps.append([StringName(op.equipment), "%02d  %s" % [op.number, op.description]])
 		if StringName(op.equipment) in PACKING_CELLS:
 			steps.append([&"Palletizer", "Cart delivery · cartons"])
@@ -374,6 +343,9 @@ func _build_hall() -> void:
 		for z in range(3, length, 6):
 			_draw.box(self, grid.to_world(Vector2(x, z), 0.7), Vector3(0.44, 1.56, 0.36), INK)
 	_hall.build(self, grid, layout)
+	if layout.has_hall():
+		_hall_markings()
+		return
 	var aisle_end := layout.cart_aisle_end()
 	# The walk lane between the machine rows is painted by site_models as a grey epoxy walkway.
 	var lift_z := layout.lane_z(layout.lift_lane)
@@ -397,165 +369,46 @@ func _build_hall() -> void:
 	_floor_text(grid.to_world(Vector2(width - 12.0, 2.9), 0.04), "FORKLIFT ONLY  ›", SAFETY, 0.025)
 	_floor_text(outbound, "OUTBOUND", SAFETY, 0.025)
 	for id in [&"RawParking", &"CookedParking"]:
-		_station(id, "", PALE, false)
+		if layout.objects.has(id):
+			_station(id, "", PALE, false)
 	if _erp_enabled:
 		_station(&"CoatedParking", "", Color("#b88bc7"), false)
 		_floor_text(layout.center(&"CoatedParking") + Vector3(0, 0.04, 1.15), "COATED CARTS", Color("#e0b3ee"), 0.014)
 
 
-func _build_platform() -> void:
-	var deck := _station(&"Platform", "", PALE, false)
-	var plan := layout.objects[&"Platform"]
-	var half := Vector2(plan.size) * 0.5
-	var y := plan.elevation
-	# The walking surface sits above the frame and supports to avoid coplanar faces.
-	var sheet_thickness := 0.05
-	var frame_height := 0.34 - sheet_thickness
-	var leg_height := y - sheet_thickness
-	var k := _industrial
-	var column := k.paint(STEEL)
-	k.box(deck, Vector3(0, -sheet_thickness - frame_height * 0.5, 0),
-		Vector3(plan.size.x, frame_height, plan.size.y), k.frame_dark)
-	k.box(deck, Vector3(0, -sheet_thickness * 0.5, 0),
-		Vector3(plan.size.x - 0.08, sheet_thickness, plan.size.y - 0.08), k.grating)
-	# Joists under the grating.
-	for x in range(1, int(plan.size.x)):
-		k.box(deck, Vector3(-half.x + x, -sheet_thickness - frame_height - 0.12, 0),
-			Vector3(0.1, 0.24, plan.size.y - 0.3), k.frame_dark)
-	for side_x: float in [-1.0, 1.0]:
-		for side_z: float in [-1.0, 1.0]:
-			var leg := Vector3(side_x * (half.x - 0.23), -y + leg_height * 0.5, side_z * (half.y - 0.23))
-			k.box(deck, leg, Vector3(0.26, leg_height, 0.26), column)
-			k.box(deck, leg + Vector3(0, -leg_height * 0.5 + 0.015, 0), Vector3(0.5, 0.03, 0.5), k.frame_dark)
-			k.box(deck, leg + Vector3(0, -leg_height * 0.5 + 0.5, 0), Vector3(0.3, 1.0, 0.3), k.hazard)
-	var left := deck.position.x - half.x + 0.08
-	var right := deck.position.x + half.x - 0.08
-	var front := deck.position.z + half.y - 0.08
-	var rear := deck.position.z - half.y + 0.08
-	var hopper := _station(&"Hopper", "01  Ingredients", PALE)
-	hopper.offset_readout(Vector3(-2.35, 0.35, -2.75))
-	_rail(Vector3(left, y, rear), Vector3(right, y, rear))
-	_rail(Vector3(left, y, rear), Vector3(left, y, front))
-	if layout.has_freight_lift():
-		# Leave the front rail open where the lift cage docks with the deck.
-		var gate := deck.position.x + Layout.FREIGHT_LIFT_CAGE.x
-		_rail(Vector3(left, y, front), Vector3(gate - 1.3, y, front))
-		_rail(Vector3(gate + 1.3, y, front), Vector3(right, y, front))
-	else:
-		_rail(Vector3(left, y, front), Vector3(right, y, front))
-	var stairs := _station(&"Stairs", "", SAFETY, false, false)
-	var stair_plan := layout.objects[&"Stairs"]
-	var stair_depth := stair_plan.size.y
-	var rise := stair_plan.height
-	# The stair footprint can straddle the deck edge. Keep the flight in the part that is
-	# clear of the deck, so no tread runs underneath it.
-	var footprint := Vector2(-stair_plan.size.x * 0.5, stair_plan.size.x * 0.5)
-	var deck_edge := deck.position.x + half.x - stairs.position.x
-	if deck_edge > footprint.x and deck_edge < footprint.y - 0.6:
-		footprint.x = deck_edge + 0.08
-	var stair_x := (footprint.x + footprint.y) * 0.5
-	var stair_width := footprint.y - footprint.x - 0.16
-	var top_z := stairs.position.z - stair_depth * 0.5
-	# Deck edge rail with an opening where the flight arrives.
-	_rail(Vector3(right, y, rear), Vector3(right, y, top_z - 0.05))
-	if front > top_z + 1.2:
-		_rail(Vector3(right, y, top_z + 1.05), Vector3(right, y, front))
-	# The deck itself is the landing above the twelve treads.
-	for index in 12:
-		var step_y := rise * (12.0 - index) / 13.0
-		var z := -stair_depth * 0.5 + (index + 0.5) * stair_depth / 12.0
-		var size := Vector3(stair_width, 0.22, stair_depth / 12.0)
-		_industrial.box(stairs, Vector3(stair_x, step_y - 0.03, z), Vector3(size.x, 0.05, size.z), _industrial.grating)
-		_industrial.box(stairs, Vector3(stair_x, step_y - 0.03, z + size.z * 0.5 - 0.02), Vector3(size.x, 0.052, 0.04), _industrial.safety)
-		stairs.add_hitbox(size, Vector3(stair_x, step_y - 0.22, z))
-	for side: float in [-0.5, 0.5]:
-		var stringer := _industrial.box(stairs, Vector3(stair_x + side * stair_width, rise * 0.5 - 0.1, 0),
-			Vector3(0.06, 0.3, sqrt(stair_depth * stair_depth + rise * rise)), _industrial.frame_dark)
-		stringer.rotation.x = atan2(rise, stair_depth)
-		# The deck-side rail starts below the opening so people can step across onto the deck.
-		var start := 1.05 if side < 0.0 and footprint.x > -stair_plan.size.x * 0.5 else 0.0
-		var rail_x := stair_x + side * (stair_width + 0.1)
-		_rail(stairs.position + Vector3(rail_x, lerpf(rise, 0.25, start / stair_depth), -stair_depth * 0.5 + start),
-			stairs.position + Vector3(rail_x, 0.25, stair_depth * 0.5))
-	# Guard across the open top end of the flight.
-	_rail(stairs.position + Vector3(stair_x - stair_width * 0.55, rise, -stair_depth * 0.5),
-		stairs.position + Vector3(stair_x + stair_width * 0.55, rise, -stair_depth * 0.5))
-	for index in 4:
-		for tier in 3:
-			_stock.sack(deck, Vector3(-4.12 + index * 1.21, 0.22 + tier * 0.31,
-				-2.27 - (index % 2) * 0.24), 1.14)
-	_floor_text(deck.position + Vector3(-2.0, 0.023, 0.41), "INGREDIENT DECK", INK, 0.015)
-	_line.build_hopper(hopper)
-	for index in 6:
-		var bag := _stock.sack(hopper, Vector3(0, 1.58, 0), 0.55)
-		bag.position = Vector3(-0.52 + (index % 3) * 0.52, 1.58, -0.26 + floori(index / 3.0) * 0.54)
-		hopper.inventory_slots.append(bag)
-	if layout.has_freight_lift():
-		_build_freight_lift()
-
-
-## A caged freight lift on the deck's aisle side: the material handler rides it with the pallet jack.
-func _build_freight_lift() -> void:
-	var k := _industrial
-	var top := layout.objects[&"Platform"].elevation
-	var tower := Node3D.new()
-	tower.name = "FreightLift"
-	tower.position = layout.freight_lift_base()
-	add_child(tower)
-	var half := Layout.FREIGHT_LIFT_SIZE * 0.5 + Vector2(0.12, 0.12)
-	var height := top + 1.45
-	k.box(tower, Vector3(0, 0.02, 0), Vector3(half.x * 2.0 + 0.3, 0.04, half.y * 2.0 + 0.3), k.frame_dark)
-	for side_x: float in [-1.0, 1.0]:
-		for side_z: float in [-1.0, 1.0]:
-			var post := Vector3(side_x * half.x, height * 0.5, side_z * half.y)
-			k.box(tower, post, Vector3(0.12, height, 0.12), k.frame_dark)
-			k.box(tower, post * Vector3(1, 0, 1) + Vector3(0, 0.45, 0), Vector3(0.18, 0.9, 0.18), k.hazard)
-	# The shaft stays open on the aisle side (+Z) and toward the deck (-Z); frames tie the posts above and below.
-	for tie_y: float in [0.05, top * 0.5, height]:
-		for side_z: float in [-1.0, 1.0]:
-			k.box(tower, Vector3(0, tie_y, side_z * half.y), Vector3(half.x * 2.0, 0.1, 0.1), k.frame_dark)
-		for side_x: float in [-1.0, 1.0]:
-			k.box(tower, Vector3(side_x * half.x, tie_y, 0), Vector3(0.1, 0.1, half.y * 2.0), k.frame_dark)
-	# Chain hoist: motor and drive housing on the roof, guide chain down the rear posts.
-	k.box(tower, Vector3(0, height + 0.2, 0), Vector3(1.1, 0.4, 0.8), k.paint(AMBER))
-	for side_x: float in [-0.5, 0.5]:
-		k.pipe(tower, Vector3(side_x, height, -0.5), Vector3(side_x, 0.2, -0.5), 0.015, k.chrome)
-	_draw.batch_static(tower)
-	# The moving cage: grating floor, side guards and a chain across the aisle-side entry.
-	_freight_cage = Node3D.new()
-	_freight_cage.name = "Cage"
-	tower.add_child(_freight_cage)
-	var cage := Layout.FREIGHT_LIFT_SIZE
-	k.box(_freight_cage, Vector3(0, -0.02, 0), Vector3(cage.x, 0.08, cage.y), k.grating)
-	k.box(_freight_cage, Vector3(0, -0.1, 0), Vector3(cage.x, 0.1, cage.y), k.frame_dark)
-	for side_x: float in [-1.0, 1.0]:
-		var wall_x := side_x * (cage.x * 0.5 - 0.04)
-		k.box(_freight_cage, Vector3(wall_x, 1.0, 0), Vector3(0.05, 0.05, cage.y), k.safety)
-		k.box(_freight_cage, Vector3(wall_x, 0.55, 0), Vector3(0.04, 0.04, cage.y), k.safety)
-		k.box(_freight_cage, Vector3(wall_x, 0.5, 0), Vector3(0.04, 1.0, 0.04), k.safety)
-	k.box(_freight_cage, Vector3(0, 0.95, cage.y * 0.5 - 0.04), Vector3(cage.x, 0.04, 0.04), k.hazard)
-	_draw.batch_static(_freight_cage)
-
-
-func _build_extruder() -> void:
-	var node := _station(&"Extruder", "02  Extruder", TEAL)
-	node.offset_readout(Vector3(0, -0.66, 1.25))
-	var feed: Vector3 = layout.objects[&"Extruder"].ports[&"feed"]
-	feed.z = -feed.z
-	_auger = _line.build_extruder(node, TEAL, feed)
-
-
-func _build_oven(id: StringName, title: String) -> void:
-	var node := _station(id, title, OVEN_RED)
-	var model := _industrial.build_oven(node, title, OVEN_RED)
-	_oven_doors[id] = model.door
-	_oven_heaters[id] = model.heater
-	_oven_models[id] = model
-
-
-func _build_coater(id: StringName, title: String) -> void:
-	var node := _station(id, title, COCOA)
-	_enrobers[id] = _industrial.build_enrober(node, title, COCOA)
+## Zoned plans: room floors, the forklift lane down the main hall and its entry to the FG store.
+func _hall_markings() -> void:
+	var grid := layout.grid
+	var epoxy := {&"process": Color("#9fb0aa"), &"storage": Color("#8d9599")}
+	for room: Dictionary in layout.rooms:
+		if not room.has("aisle"):
+			continue
+		var rect: Rect2 = room.rect
+		var tint: Color = epoxy.get(room.kind, epoxy[&"process"])
+		if room.id == &"SFGRoom":
+			tint = epoxy[&"storage"]
+		# Food-grade resin floor, laid just above the concrete slab.
+		_draw.box(self, grid.to_world(rect.get_center(), 0.008), Vector3(rect.size.x - 0.2, 0.012, rect.size.y - 0.2),
+			tint).material_override = _industrial.concrete(tint)
+	var lift_z := layout.lane_z(layout.lift_lane)
+	_strip(grid.origin.x + 1.0, grid.origin.x + grid.size.x - 1.0, lift_z, 2.64, Color("#706e5d"))
+	for x in range(2, grid.size.x - 1):
+		_draw.box(self, grid.to_world(Vector2(x, layout.lift_lane), 0.029), Vector3(0.43, 0.014, 0.057), SAFETY)
+	var entry := layout.warehouse_entry_path()
+	for index in range(1, entry.size()):
+		_drive_lane(entry[index - 1], entry[index], 1.95, 0.016)
+	_drive_lane(entry.back(), entry.back().move_toward(layout.center(&"Warehouse"), 4.0), 2.4, 0.019)
+	var hall_y := (layout.hall_band.x + layout.hall_band.y) * 0.5
+	_floor_text(grid.to_world(Vector2(30.5, layout.hall_band.y - 1.6), 0.04), "CHICOLETTI VAN MILLER   /   02", PALE, 0.031)
+	_floor_text(grid.to_world(Vector2(grid.size.x - 12.0, layout.lift_lane - 1.9), 0.04), "FORKLIFT ONLY  ›", SAFETY, 0.025)
+	_floor_text(entry.back() + Vector3(0, 0.04, -1.15), "OUTBOUND", SAFETY, 0.025)
+	_floor_text(grid.to_world(Vector2(8.0, hall_y + 2.2), 0.04), "‹  RAW MATERIALS IN", SAFETY, 0.022)
+	for id in [&"RawParking", &"CookedParking"]:
+		if layout.objects.has(id):
+			_station(id, "", PALE, false)
+	if _erp_enabled:
+		_station(&"CoatedParking", "", Color("#b88bc7"), false)
+		_floor_text(layout.center(&"CoatedParking") + Vector3(0, 0.04, 1.15), "COATED CARTS", Color("#e0b3ee"), 0.014)
 
 
 func _build_pack_wip() -> void:
@@ -563,10 +416,18 @@ func _build_pack_wip() -> void:
 	node.offset_readout(Vector3(-0.8, 0.10, 0.55))
 	_draw.box(node, Vector3(0, 0.017, 0), Vector3(5.84, 0.03, 1.90), Color("#695d75"))
 	_line.wire_shelving(node, Vector3(1.05, 0, -0.37), Vector3(3.1, 1.5, 0.92), [0.2, 0.82, 1.44], [-1.5, 0.0, 1.5])
-	for y: float in [0.20, 0.82]:
-		for x: float in [-0.07, 0.66, 1.43, 2.16]:
-			node.inventory_slots.append(_stock.wafer(node, Vector3(x, y + 0.012, -0.38),
-				Stock.CHOCOLATE, Vector3(0.61, 0.22, 0.75), true))
+	# Packer 01 packs coated wafers (sheet pans) and plain fingers (crates): a set of each, the
+	# shelf shows the one the running order draws (`_dress_pack_wip`).
+	node.squash_slots = false
+	for kind: String in ["bars", "fingers"]:
+		var slots: Array[Node3D] = []
+		for y: float in [0.20, 0.82]:
+			for x: float in [-0.07, 0.66, 1.43, 2.16]:
+				var slot := Semi.slot(node, Vector3(x, y + 0.012, -0.38), kind, _stock)
+				slot.hide()
+				slots.append(slot)
+		_pack_wip_sets[kind] = slots
+	node.inventory_slots.assign(_pack_wip_sets["bars"])
 
 
 func _build_packer() -> void:
@@ -708,11 +569,14 @@ func _build_sfg_warehouse() -> void:
 			_stock.carton(stock, Vector3.ZERO, Vector3(1.8, 0.32, 1.0))
 			node.inventory_slots.append(stock)
 		return
+	if size.x >= 20 and size.y >= 20:
+		_build_sfg_room(node, Vector2(size))
+		return
 	_build_sfg_area(node, Vector2(size))
 
 
-## The shared semi-finished area: pallet racks for boxed wafers at the back, shelving for wafer
-## sheets and gum crates, floor bays for cream tubs and gum bins, and a receiving bay at the dock.
+## The shared semi-finished area: pallet racks for finger crates and coated-wafer pans at the back, shelving for wafer
+## sheets, gum trays and totes, floor bays for cream pails, gum tubs and kernel bins, and a receiving bay at the dock.
 ## Local +Z faces the aisle. Each kind of stock fills its own holders (`_refresh_sfg`).
 func _build_sfg_area(node: Equipment, size: Vector2) -> void:
 	var k := _industrial
@@ -733,9 +597,11 @@ func _build_sfg_area(node: Equipment, size: Vector2) -> void:
 	for index in 6:
 		k.box(node, Vector3(-1.0 + index * 0.4, 0.025, half.y - 1.0), Vector3(0.12, 0.006, 1.8), k.make_surface(Color("#8a7a4f"), 0.8, 0.0))
 
-	# Back row: two selective pallet racks, 2 bays x 2 pallets x 3 levels each.
+	# Back row: two selective pallet racks, 2 bays x 2 pallets x 3 levels each: crates of cut
+	# fingers on the left, sheet pans of coated wafers on the right.
 	var rack_z := -half.y + 0.75
-	var boxed: Array[Vector3] = []
+	var fingers: Array[Vector3] = []
+	var bars: Array[Vector3] = []
 	for side: float in [-1.0, 1.0]:
 		var x0 := side * 0.45
 		var x1 := side * (half.x - 0.3)
@@ -745,11 +611,9 @@ func _build_sfg_area(node: Equipment, size: Vector2) -> void:
 			for slot in 2:
 				var x := minf(x0, x1) + span * (bay * 0.5 + 0.13 + slot * 0.24)
 				for level: float in [0.0, 1.38, 2.73]:
-					boxed.append(Vector3(x, level, rack_z))
-	_sfg_holder("boxed", node, _sfg_mesh([
-		[_cube(Vector3(1.15, 0.14, 0.95)), Vector3(0, 0.07, 0), _stock.wood(Stock.WOOD)],
-		[_cube(Vector3(1.08, 0.86, 0.9)), Vector3(0, 0.57, 0), _stock.cardboard(Stock.CARTON)],
-		[_cube(Vector3(1.09, 0.03, 0.06)), Vector3(0, 1.0, 0), _stock.cardboard(Stock.CARTON.darkened(0.35))]]), boxed)
+					(fingers if side < 0.0 else bars).append(Vector3(x, level, rack_z))
+	_sfg_holder("fingers", node, _semi_pallet("fingers", 5), fingers)
+	_sfg_holder("bars", node, _semi_pallet("bars", 10), bars)
 
 	# Middle row, left: long-span shelving with tray stacks of wafer sheets.
 	var row_z := -half.y + 2.55
@@ -760,43 +624,38 @@ func _build_sfg_area(node: Equipment, size: Vector2) -> void:
 		for level: float in [0.31, 1.06, 1.81]:
 			for x: float in [-0.8, 0.8]:
 				sheets.append(Vector3(cx + x, level, row_z))
-	_sfg_holder("sheet", node, _sfg_mesh([
+	_sfg_holder("sheets", node, _sfg_mesh([
 		[_cube(Vector3(1.4, 0.035, 0.85)), Vector3(0, 0.018, 0), k.stainless],
 		[_cube(Vector3(1.3, 0.3, 0.75)), Vector3(0, 0.185, 0), Stock.wafer_triplanar(Stock.COOKED)]]), sheets)
 
-	# Middle row, right: wire shelving with crates of gum centres and pellets.
-	var crates: Array[Vector3] = []
+	# Middle row, right: wire shelving with gum core trays, conditioned centres and coated pieces.
+	var shelf := {"cores": [] as Array[Vector3], "centres": [] as Array[Vector3], "coated": [] as Array[Vector3]}
 	var crate_x := half.x - 2.6
 	_line.wire_shelving(node, Vector3(crate_x, 0, row_z), Vector3(4.2, 1.9, 0.8), [0.25, 0.85, 1.45], [-2.05, 0.0, 2.05])
 	for level: float in [0.26, 0.86, 1.46]:
-		for x: float in [-1.5, -0.5, 0.5, 1.5]:
-			crates.append(Vector3(crate_x + x, level, row_z))
-	_sfg_holder("gum", node, _sfg_mesh([
-		[_cube(Vector3(0.6, 0.32, 0.5)), Vector3(0, 0.16, 0), k.paint(Color("#3f78b5"))],
-		[_cube(Vector3(0.54, 0.02, 0.44)), Vector3(0, 0.3, 0), k.make_surface(Color("#e9a6c4"), 0.6, 0.0)]]), crates)
+		for column in 4:
+			var kind: String = ["cores", "centres", "coated", "coated"][column]
+			(shelf[kind] as Array[Vector3]).append(Vector3(crate_x - 1.5 + column, level, row_z))
+	for kind: String in shelf:
+		_sfg_holder(kind, node, _semi_shelf(kind), shelf[kind])
 
-	# Floor bays: pallets of lidded cream tubs (left) and stainless gum bins on dollies (right).
+	# Floor bays: pallets of lidded cream pails (left), gum mass tubs and roasted-kernel bins on
+	# dollies (right).
 	var bay_line := k.make_surface(Color("#9aa5a6"), 0.75, 0.0)
 	var tubs: Array[Vector3] = []
 	var bins: Array[Vector3] = []
+	var kernels: Array[Vector3] = []
 	for row in 2:
 		var z := -half.y + 4.35 + row * 1.45
 		for column in 3:
 			tubs.append(Vector3(-half.x + 1.3 + column * 1.45, 0, z))
 		for column in 4:
-			bins.append(Vector3(0.9 + column * 1.25, 0, z))
+			(bins if column < 2 else kernels).append(Vector3(0.9 + column * 1.25, 0, z))
 	_bay_outline(node, tubs, Vector2(1.3, 1.15), bay_line)
-	_bay_outline(node, bins, Vector2(1.1, 1.0), bay_line)
-	var tub_parts := [[_cube(Vector3(1.15, 0.14, 0.95)), Vector3(0, 0.07, 0), _stock.wood(Stock.WOOD)]]
-	for x: float in [-0.29, 0.29]:
-		for z: float in [-0.23, 0.23]:
-			tub_parts.append([_drum(0.21, 0.42), Vector3(x, 0.35, z), k.make_surface(Color("#eeeae0"), 0.55, 0.0)])
-			tub_parts.append([_drum(0.22, 0.04), Vector3(x, 0.58, z), k.paint(Color("#4f86b8"))])
-	_sfg_holder("cream", node, _sfg_mesh(tub_parts), tubs)
-	_sfg_holder("gum", node, _sfg_mesh([
-		[_cube(Vector3(0.9, 0.1, 0.75)), Vector3(0, 0.09, 0), k.frame_dark],
-		[_cube(Vector3(0.82, 0.55, 0.68)), Vector3(0, 0.42, 0), k.stainless],
-		[_cube(Vector3(0.86, 0.04, 0.72)), Vector3(0, 0.71, 0), k.stainless_dark]]), bins)
+	_bay_outline(node, bins + kernels, Vector2(1.1, 1.0), bay_line)
+	_sfg_holder("cream", node, _cream_pallet_mesh(), tubs)
+	_sfg_holder("mass", node, _semi_dolly("mass"), bins)
+	_sfg_holder("kernels", node, _semi_dolly("kernels"), kernels)
 
 	# Front: empty tray racks waiting for loads, spare pallets, the clerk's desk and terminal.
 	for index in 2:
@@ -830,14 +689,130 @@ func _build_sfg_area(node: Equipment, size: Vector2) -> void:
 		label.double_sided = false
 
 
+## The semi-finished store when it fills its own room (zoned plan). Local +Z faces the hall door.
+## The tray shelving the crew works from stands at the front, within `Line.SFG_SHELF_MAX_REACH` of
+## the dock, so handling times match the smaller area; pallet racks for finger crates, coated-wafer pans, lined totes and kernel bins fill the back.
+func _build_sfg_room(node: Equipment, size: Vector2) -> void:
+	var k := _industrial
+	var half := size * 0.5
+	node.offset_readout(Vector3(0, 0, half.y - 1.2))
+	k.box(node, Vector3(0, 0.011, 0), Vector3(size.x - 0.06, 0.02, size.y - 0.06), k.make_surface(Color("#66787d"), 0.82, 0.0))
+	var edge := k.paint(TEAL)
+	k.box(node, Vector3(0, 0.024, -half.y + 0.08), Vector3(size.x - 0.1, 0.006, 0.1), edge)
+	for x: float in [-1.0, 1.0]:
+		k.box(node, Vector3(x * (half.x - 0.08), 0.024, 0), Vector3(0.1, 0.006, size.y - 0.1), edge)
+		k.box(node, Vector3(x * (half.x * 0.5 + 0.9), 0.024, half.y - 0.08), Vector3(half.x - 1.8, 0.006, 0.1), edge)
+	# Walk lane from the door through the middle of the room.
+	var lane := k.make_surface(Color("#7f8f86"), 0.8, 0.0)
+	for x: float in [-1.0, 1.0]:
+		k.box(node, Vector3(x * 1.3, 0.025, -1.5), Vector3(0.08, 0.006, size.y - 10.0), lane)
+	# Receiving bay in front of the dock.
+	var hatch := k.paint(SAFETY)
+	for x: float in [-1.25, 1.25]:
+		k.box(node, Vector3(x, 0.026, half.y - 1.0), Vector3(0.08, 0.006, 1.9), hatch)
+	k.box(node, Vector3(0, 0.026, half.y - 1.95), Vector3(2.58, 0.006, 0.08), hatch)
+	for index in 6:
+		k.box(node, Vector3(-1.0 + index * 0.4, 0.025, half.y - 1.0), Vector3(0.12, 0.006, 1.8), k.make_surface(Color("#8a7a4f"), 0.8, 0.0))
+
+	# Pallet racks: one against the back wall (crates of cut fingers), a back-to-back pair mid-room
+	# (sheet pans of coated wafers; coated gum and nuts in lined totes left, roasted kernels right).
+	var racked := {"fingers": [] as Array[Vector3], "bars": [] as Array[Vector3], "coated": [] as Array[Vector3],
+		"kernels": [] as Array[Vector3]}
+	var rows: Array = [[-half.y + 0.75, 1.0], [-6.55, -1.0], [-5.45, 1.0]]
+	for row_index in rows.size():
+		var row: Array = rows[row_index]
+		var z: float = row[0]
+		for side: float in [-1.0, 1.0]:
+			var x0 := side * 1.3
+			var x1 := side * (half.x - 0.35)
+			var low := minf(x0, x1)
+			var span := absf(x1 - x0)
+			_pallet_rack(node, low, low + span, z, 1.1, [1.35, 2.7], 3.3, 4)
+			for bay in 4:
+				for slot in 2:
+					var x := low + span * (bay + 0.27 + slot * 0.46) / 4.0
+					var kind: String = ["fingers", "bars", "coated" if side < 0.0 else "kernels"][row_index]
+					for level: float in [0.0, 1.38, 2.73]:
+						(racked[kind] as Array[Vector3]).append(Vector3(x, level, z))
+	for kind: String in racked:
+		_sfg_holder(kind, node, _semi_pallet(kind, {"fingers": 5, "bars": 10, "coated": 2, "kernels": 2}[kind]), racked[kind])
+
+	# Floor bays mid-room: cream pail pallets (left) and gum mass tubs on dollies (right).
+	var bay_line := k.make_surface(Color("#9aa5a6"), 0.75, 0.0)
+	var tubs: Array[Vector3] = []
+	var bins: Array[Vector3] = []
+	for row in 2:
+		var z := 0.2 + row * 1.45
+		for column in 6:
+			tubs.append(Vector3(-half.x + 1.4 + column * 1.45, 0, z))
+		for column in 7:
+			bins.append(Vector3(2.6 + column * 1.25, 0, z))
+	_bay_outline(node, tubs, Vector2(1.3, 1.15), bay_line)
+	_bay_outline(node, bins, Vector2(1.1, 1.0), bay_line)
+	_sfg_holder("cream", node, _cream_pallet_mesh(), tubs)
+	_sfg_holder("mass", node, _semi_dolly("mass"), bins)
+
+	# Front staging row, facing the dock: long-span shelving with wafer-sheet trays in the middle,
+	# where the crew puts trays away, and wire shelving with gum crates at both ends.
+	var row_z := half.y - 7.05 + 0.65 - 0.6
+	var sheets: Array[Vector3] = []
+	for cx: float in [-5.1, -1.7, 1.7, 5.1]:
+		_line.longspan_shelving(node, Vector3(cx, 0, row_z), Vector3(3.3, 2.2, 0.95), [0.3, 1.05, 1.8], [-1.6, 0.0, 1.6])
+		for level: float in [0.31, 1.06, 1.81]:
+			for x: float in [-0.8, 0.8]:
+				sheets.append(Vector3(cx + x, level, row_z))
+	_sfg_holder("sheets", node, _sfg_mesh([
+		[_cube(Vector3(1.4, 0.035, 0.85)), Vector3(0, 0.018, 0), k.stainless],
+		[_cube(Vector3(1.3, 0.3, 0.75)), Vector3(0, 0.185, 0), Stock.wafer_triplanar(Stock.COOKED)]]), sheets)
+	# Wire shelving at both ends: gum core trays on the left, conditioned centres on the right.
+	for cx: float in [-(half.x - 2.4), half.x - 2.4]:
+		_line.wire_shelving(node, Vector3(cx, 0, row_z), Vector3(3.4, 1.9, 0.8), [0.25, 0.85, 1.45], [-1.65, 0.0, 1.65])
+		var spots: Array[Vector3] = []
+		for level: float in [0.26, 0.86, 1.46]:
+			for x: float in [-1.2, -0.4, 0.4, 1.2]:
+				spots.append(Vector3(cx + x, level, row_z))
+		var kind := "cores" if cx < 0.0 else "centres"
+		_sfg_holder(kind, node, _semi_shelf(kind), spots)
+
+	# Front: empty tray racks, spare pallets, the clerk's desk and terminal, a platform scale.
+	for index in 2:
+		_line.wire_shelving(node, Vector3(-half.x + 1.0 + index * 1.15, 0, half.y - 1.1), Vector3(0.9, 1.55, 0.7),
+			[0.2, 0.55, 0.9, 1.25], [-0.42, 0.42])
+	for level in 4:
+		_stock.pallet_deck(node, Vector3(-half.x + 3.7, level * 0.144, half.y - 1.0), Vector2(1.2, 1.0))
+	var desk_x := half.x - 1.6
+	k.box(node, Vector3(desk_x, 0.74, half.y - 1.1), Vector3(1.4, 0.04, 0.7), k.paint(Color("#d8dcd9")))
+	for x: float in [-0.65, 0.65]:
+		for z: float in [-0.3, 0.3]:
+			k.box(node, Vector3(desk_x + x, 0.37, half.y - 1.1 + z), Vector3(0.04, 0.72, 0.04), k.frame_dark)
+	k.box(node, Vector3(desk_x - 0.2, 0.98, half.y - 1.3), Vector3(0.5, 0.32, 0.03), k.seam)
+	k.box(node, Vector3(desk_x - 0.2, 0.98, half.y - 1.28), Vector3(0.44, 0.26, 0.006), k.screen)
+	k.box(node, Vector3(desk_x + 0.4, 0.84, half.y - 1.1), Vector3(0.3, 0.16, 0.25), k.paint(Color("#3b4248")))
+	k.box(node, Vector3(2.2, 0.04, half.y - 1.0), Vector3(1.0, 0.08, 1.0), k.stainless_dark)
+	k.box(node, Vector3(2.2, 0.55, half.y - 0.45), Vector3(0.04, 1.0, 0.04), k.frame_dark)
+	k.box(node, Vector3(2.2, 1.08, half.y - 0.45), Vector3(0.28, 0.2, 0.08), k.paint(Color("#2b3236")))
+	# Hanging zone sign over the staging row, read from the door.
+	var board := Vector3(0, 4.6, row_z)
+	k.box(node, board, Vector3(5.6, 0.8, 0.1), k.paint(Color("#22313b")))
+	k.box(node, board + Vector3(0, -0.42, 0), Vector3(5.6, 0.06, 0.11), edge)
+	for x: float in [-2.5, 2.5]:
+		k.cylinder(node, board + Vector3(x, 1.2, 0), 0.012, 2.0, k.polished, Industrial.Y, 6)
+	for face: float in [1.0, -1.0]:
+		var label := _draw.sign(node, board + Vector3(0, 0.04, face * 0.056), "SEMI-FINISHED STOCK", Color("#f2f4f2"))
+		label.pixel_size = 0.0088
+		label.outline_size = 0
+		label.rotation.y = 0.0 if face > 0 else PI
+		label.double_sided = false
+
+
 ## Selective pallet rack along local X: blue frames every bay, orange beams on each level.
-func _pallet_rack(parent: Node3D, x0: float, x1: float, z: float, depth: float, beams: Array, height: float) -> void:
+func _pallet_rack(parent: Node3D, x0: float, x1: float, z: float, depth: float, beams: Array, height: float, bays := 2) -> void:
 	var k := _industrial
 	var upright := k.paint(Color("#2f5d8a"))
 	var beam := k.paint(Color("#e2752c"))
 	var guard := k.paint(SAFETY)
-	for index in 3:
-		var x := lerpf(x0, x1, index * 0.5)
+	for index in bays + 1:
+		var x := lerpf(x0, x1, float(index) / bays)
 		for side: float in [-0.5, 0.5]:
 			k.box(parent, Vector3(x, height * 0.5, z + side * depth), Vector3(0.08, height, 0.07), upright)
 		for y: float in [0.4, 1.6, 2.8]:
@@ -869,17 +844,7 @@ func _cube(size: Vector3) -> BoxMesh:
 	return mesh
 
 
-func _drum(radius: float, height: float) -> CylinderMesh:
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = radius
-	mesh.bottom_radius = radius
-	mesh.height = height
-	mesh.radial_segments = 14
-	mesh.rings = 0
-	return mesh
-
-
-## One mesh with a surface per material, from [mesh, offset, material] parts.
+## One mesh with a surface per material, from [mesh, offset or transform, material] parts.
 func _sfg_mesh(parts: Array) -> ArrayMesh:
 	var groups := {}
 	for part: Array in parts:
@@ -891,7 +856,8 @@ func _sfg_mesh(parts: Array) -> ArrayMesh:
 		var tool := SurfaceTool.new()
 		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 		for part: Array in groups[surface]:
-			tool.append_from(part[0], 0, Transform3D(Basis.IDENTITY, part[1]))
+			var place: Transform3D = part[1] if part[1] is Transform3D else Transform3D(Basis.IDENTITY, part[1])
+			tool.append_from(part[0], 0, place)
 		tool.set_material(surface)
 		tool.commit(result)
 		result.surface_set_material(result.get_surface_count() - 1, surface)
@@ -916,20 +882,31 @@ func _sfg_holder(kind: String, parent: Node3D, mesh: ArrayMesh, spots: Array[Vec
 	_sfg_holders[kind].append(view)
 
 
-## Kind of semi-finished stock by material code, for the holders it fills.
-static func sfg_kind(code: String) -> String:
-	for prefix in ["MASS-", "CORE-", "COND-", "PELLET-", "FRUIT-", "ROAST-", "PANNED-", "DRAGEE-"]:
-		if code.begins_with(prefix):
-			return "gum"
-	if code.begins_with("CREAM-"):
-		return "cream"
-	if code.begins_with("RAW-") or code.begins_with("BAKED-"):
-		return "sheet"
-	return "boxed"
+## Share of the store each container kind (semi_models.gd) fills when it alone would reach capacity.
+const SFG_SHARES := {"sheets": 0.2, "cream": 0.15, "fingers": 0.25, "bars": 0.25, "mass": 0.1, "cores": 0.1,
+	"centres": 0.1, "coated": 0.15, "kernels": 0.1}
 
 
-## Share of the store each kind fills when it alone would reach capacity.
-const SFG_SHARES := {"boxed": 0.4, "sheet": 0.2, "cream": 0.15, "gum": 0.25}
+## A pallet with four stacks of a kind's containers, long side along x (SFG pallet racks).
+func _semi_pallet(kind: String, layers: int) -> ArrayMesh:
+	var parts := [[_cube(Vector3(1.15, 0.14, 0.95)), Vector3(0, 0.07, 0), _stock.wood(Stock.WOOD)]]
+	for x: float in [-0.3, 0.3]:
+		for z: float in [-0.205, 0.205]:
+			parts.append_array(Semi.store_stack(kind, Vector3(x, 0.14, z), layers, true))
+	return _sfg_mesh(parts)
+
+
+## A dolly with two of a kind's containers side by side (SFG floor bays).
+func _semi_dolly(kind: String) -> ArrayMesh:
+	var parts := [[_cube(Vector3(0.9, 0.1, 0.75)), Vector3(0, 0.09, 0), _industrial.frame_dark]]
+	for x: float in [-0.21, 0.21]:
+		parts.append_array(Semi.store_stack(kind, Vector3(x, 0.14, 0), 1))
+	return _sfg_mesh(parts)
+
+
+## One container on a shelf spot (cores: a stack of three trays), long side along x.
+func _semi_shelf(kind: String) -> ArrayMesh:
+	return _sfg_mesh(Semi.store_stack(kind, Vector3.ZERO, 3 if kind == "cores" else 1, true))
 
 
 func _refresh_sfg(book) -> void:
@@ -942,7 +919,7 @@ func _refresh_sfg(book) -> void:
 		return
 	var kinds := {}
 	for code in book.balances["SFG-WH"]:
-		var kind := sfg_kind(code)
+		var kind := Semi.kind_of(code)
 		kinds[kind] = float(kinds.get(kind, 0.0)) + float(book.balances["SFG-WH"][code])
 	for kind: String in _sfg_holders:
 		var share := clampf(float(kinds.get(kind, 0.0)) / (capacity * float(SFG_SHARES[kind])), 0.0, 1.0)
@@ -956,7 +933,19 @@ func _build_cell(id: StringName) -> void:
 	var art: Array = CELL_ART[id]
 	var node := _station(id, art[0], art[1])
 	var size: Vector2i = layout.objects[id].size
-	if id == &"CreamMixer":
+	if id == &"BatterMixer":
+		_batter_mixer = _wafer.build_mixer(node, art[1])
+		node.offset_readout(Vector3(0, 0.4, 0))
+	elif id in [&"BakingLine01", &"BakingLine02"]:
+		_baking[id] = _wafer.build_baking_line(node, art[1])
+	elif id == &"FillingLine":
+		_filling = _wafer.build_filling_line(node, art[1], size.x)
+	elif id == &"CoatingKitchen":
+		_kitchen = _wafer.build_kitchen(node, art[1])
+		node.offset_readout(Vector3(0, 0.4, 0))
+	elif id in [&"CoatingLine01", &"CoatingLine02"]:
+		_coating[id] = _wafer.build_coating_line(node, art[0], art[1], size.x)
+	elif id == &"CreamMixer":
 		_cream_motor = _line.build_cream_mixer(node, art[1])
 		for index in 4:
 			_cream_supplies.append(_stock.sack(node, Vector3(-2.0, 0.63, -1.68 + index * 0.88), 0.78))
@@ -1022,6 +1011,8 @@ func _build_cell(id: StringName) -> void:
 			for index in 6:
 				_stock.carton(stack, Vector3(-0.3 + (index % 2) * 0.6, 0.31 + floorf(index / 2.0) * 0.34, 0), Vector3(0.56, 0.32, 0.9))
 			_gum_cartons.append(stack)
+	if id in NO_TRAY:
+		return
 	var tray: Vector3 = TRAYS.get(id, Vector3(0, 0.77 if id in [&"CreamMixer", &"GumMixer"] else 0.95,
 		1.78 if id in [&"CreamMixer", &"GumMixer"] else 1.50))
 	var tray_y := tray.y
@@ -1040,12 +1031,27 @@ func _build_cell(id: StringName) -> void:
 			var box := _pivot(node, at)
 			_stock.carton(box, Vector3.UP * 0.10, Vector3(0.37, 0.20, 0.42))
 			node.inventory_slots.append(box)
-		elif id in TINTED_CELLS:
-			node.inventory_slots.append(_gum_tote(id, node, at))
+		elif OUTFEED_KINDS.has(id):
+			# The cell's output in its own container (cream in open pails); `_dress_outfeeds` fills
+			# them for the order.
+			node.squash_slots = false
+			node.inventory_slots.append(Semi.slot(node, at, OUTFEED_KINDS[id], _stock, true))
 		else:
-			var tint := Stock.CHOCOLATE if id == &"CoolingTunnel" else Stock.COOKED
-			node.inventory_slots.append(_stock.wafer(node, at, tint, Vector3(0.34, 0.16, 0.42),
-				id == &"CoolingTunnel"))
+			node.inventory_slots.append(_stock.wafer(node, at, Stock.COOKED, Vector3(0.34, 0.16, 0.42)))
+
+
+## How full a cell's carted input buffers are (0…1); inputs pumped from a pipe tank are left out.
+func _carted_input_fill(line: Line, cell: Line.Cell) -> float:
+	if cell == null:
+		return 0.0
+	var fill := 0.0
+	for code: String in cell.inputs:
+		# Feeding leaves rounding dust behind; under the mass epsilon the buffer is empty.
+		if line.erp.catalog.materials[code].location in line.erp.catalog.PIPE_LOCATIONS \
+				or cell.inputs[code].quantity <= Line.Cell.EPS:
+			continue
+		fill = maxf(fill, cell.inputs[code].occupancy())
+	return fill
 
 
 func _refresh_cells(line: Line) -> void:
@@ -1056,12 +1062,26 @@ func _refresh_cells(line: Line) -> void:
 			Palette.IDLE if cell == null else Palette.color(cell.machine.state))
 		if _processing_models.has(id):
 			_processing_models[id].show_loads(cell != null and cell.machine.state == Line.Machine.State.RUNNING)
-		node.fill_slots(0.0 if cell == null else cell.output.occupancy())
-		if id == &"Cutter" and cell != null:
-			var spec: Dictionary = line.order_at(id).recipe.spec
-			var length_mm: float = spec.get("dimensions_mm", [80])[0]
-			for item in node.inventory_slots:
-				item.scale.x = clampf(length_mm / 80.0, 0.25, 1.25)
+		if _coating.has(id):
+			# The enrober infeed shows the cut wafers waiting to be coated; coated bars go into pans
+			# at the packing belt and the pans into the rack trolleys at the end of the line.
+			node.fill_slots(_carted_input_fill(line, cell))
+			_coating[id].show_loads(cell != null and cell.machine.state == Line.Machine.State.RUNNING)
+			_show_packed(line, id, _coating[id].outfeed, cell)
+		else:
+			node.fill_slots(0.0 if cell == null else cell.output.occupancy())
+		if id == &"FillingLine" and _filling != null:
+			_filling.show_loads(cell != null and cell.machine.state == Line.Machine.State.RUNNING)
+			_show_packed(line, id, _filling.outfeed, cell)
+	for id: StringName in _coating:
+		var coating: String = line.order_at(id).get("recipe", {}).get("spec", {}).get("coating_color", "")
+		if Color.html_is_valid(coating):
+			_coating[id].tint(Color(coating))
+	if _kitchen != null:
+		var melt: String = line.order_at(&"CoatingKitchen").get("recipe", {}).get("spec", {}).get("coating_color", "")
+		if Color.html_is_valid(melt):
+			_kitchen.tint(Color(melt))
+	_dress_outfeeds(line)
 	_show_staged(_cream_supplies, line, "CREAM-IN", 15.0)
 	_show_staged(_gum_supplies, line, "GUM-IN", 10.0)
 	_show_staged(_syrup_totes, line, "GUM-PAN-IN", 20.0)
@@ -1096,8 +1116,6 @@ func _refresh_cells(line: Line) -> void:
 			continue
 		if id == &"GumMixer" and _gum_mixer != null:
 			_gum_mixer.tint(product)
-		if _slot_tints.has(id) and _slot_tints[id].albedo_color != product:
-			_slot_tints[id].albedo_color = product
 		for mark in _tunnel_marks.get(id, []):
 			(mark.get_child(0) as MeshInstance3D).material_override = _draw.material(product)
 
@@ -1117,35 +1135,96 @@ func _gum_pan(id: StringName) -> bool:
 
 
 ## Blue food-grade tote holding gum mass, centres or coated gum; the contents take the order colour.
-func _gum_tote(id: StringName, parent: Node3D, at: Vector3) -> Node3D:
-	if not _slot_tints.has(id):
-		var surface := StandardMaterial3D.new()
-		surface.albedo_color = Color("#e7e2d2")
-		surface.roughness = 0.45
-		_slot_tints[id] = surface
-	var tote := _pivot(parent, at)
-	var content := _draw.box(tote, Vector3(0, 0.13, 0), Vector3(0.3, 0.06, 0.36), Color.WHITE)
-	content.material_override = _slot_tints[id]
-	var plastic := Color("#2a6db5")
-	_draw.box(tote, Vector3(0, 0.012, 0), Vector3(0.36, 0.024, 0.42), plastic)
-	for x: float in [-0.17, 0.17]:
-		_draw.box(tote, Vector3(x, 0.09, 0), Vector3(0.02, 0.16, 0.42), plastic)
-	for z: float in [-0.2, 0.2]:
-		_draw.box(tote, Vector3(0, 0.09, z), Vector3(0.36, 0.16, 0.02), plastic)
-	_draw.batch_static(tote, [content])
-	return tote
+## The containers on each cell's outfeed table hold the order it runs; they keep the last order's
+## goods while the cell idles, since filled containers may still wait there.
+func _dress_outfeeds(line: Line) -> void:
+	if line.erp == null:
+		return
+	for id: StringName in OUTFEED_KINDS:
+		var order := line.order_at(id)
+		if order.is_empty() or not _equipment.has(id) or _outfeed_codes.get(id, "") == order.code:
+			continue
+		_outfeed_codes[id] = order.code
+		var colour: String = order.recipe.spec.get("coating_color", "#e7e2d2")
+		for slot in _equipment[id].inventory_slots:
+			Semi.dress(slot, order.code, Color(colour) if Color.html_is_valid(colour) else Color("#e7e2d2"))
+
+
+## A pallet of six lidded cream pails for the SFG store's floor bays (low-detail pails: the bays
+## hold up to 72 of them).
+func _cream_pallet_mesh() -> ArrayMesh:
+	var parts := [[_cube(Vector3(1.15, 0.14, 0.95)), Vector3(0, 0.07, 0), _stock.wood(Stock.WOOD)]]
+	var pail := Stock.pail_surfaces(true)
+	for x: float in [-0.37, 0.0, 0.37]:
+		for z: float in [-0.235, 0.235]:
+			for name: String in pail:
+				var surface: ArrayMesh = pail[name]
+				parts.append([surface, Vector3(x, 0.14, z), surface.surface_get_material(0)])
+	return _sfg_mesh(parts)
+
+
+## The packers' open containers and the filled ones at the end of a hand-packed line (crates of
+## fingers on the filling line, pans of bars on the coating lines). Each packer takes an equal share
+## of the flow, so their containers fill in turn (staggered by the line's output); containers the
+## simulation holds back for want of room show full.
+func _show_packed(line: Line, id: StringName, outfeed: WaferModels.PackedOutfeed, cell) -> void:
+	if cell == null or not cell.crated():
+		outfeed.show("", Color.WHITE, [], 0)
+		return
+	var order := line.order_at(id)
+	var colour: String = order.get("recipe", {}).get("spec", {}).get("coating_color", "")
+	var count: int = cell.packers
+	var fills := []
+	var idle: bool = cell.packing <= 0.0 and cell.inside <= 0.0
+	var cycle: float = cell.produced / (cell.crate_kg * count)
+	for index in count:
+		fills.append(0.0 if idle or cell.produced <= 0.0 else fposmod(cycle + float(index) / count, 1.0))
+	var waiting := mini(count, floori(cell.packing / cell.crate_kg + 0.001))
+	var order_by_fill := range(count)
+	order_by_fill.sort_custom(func(a: int, b: int) -> bool: return fills[a] > fills[b])
+	for rank in waiting:
+		fills[order_by_fill[rank]] = 1.0
+	outfeed.show(String(order.get("code", "")), Color(colour) if Color.html_is_valid(colour) else Color.WHITE,
+		fills, cell.crates())
+
+
+## Packers pick while product reaches them; their skeletons run only when the camera is near the line.
+func _pose_packers(line: Line, id: StringName, outfeed: WaferModels.PackedOutfeed, cell, flowing: bool,
+		camera: Camera3D, delta: float) -> void:
+	var near := camera != null and camera.global_position.distance_to(_equipment[id].global_position) < PACKER_RANGE
+	outfeed.pose_packers(flowing and cell.produced > 0.0, line.playing, near, delta)
 
 
 func _animate_cells(line: Line, delta: float) -> void:
+	var step := delta if line.playing else 0.0
+	if _batter_mixer != null:
+		var batch := line.active_cell(&"BatterMixer")
+		_batter_mixer.animate(batch != null and batch.remaining > 0.0, line.erp.tank_room("BATTER-TANK") < 600.0, step)
+	for id: StringName in _baking:
+		var oven := line.active_cell(id)
+		_baking[id].animate(oven != null and oven.inside > 0.0, step)
+	var camera := get_viewport().get_camera_3d()
+	if _filling != null:
+		var filling := line.active_cell(&"FillingLine")
+		var flowing := filling != null and filling.inside > 0.0 and not filling.blocked()
+		_filling.animate(flowing, step)
+		_pose_packers(line, &"FillingLine", _filling.outfeed, filling, flowing, camera, delta)
+	if _kitchen != null:
+		var melt := line.active_cell(&"CoatingKitchen")
+		_kitchen.animate(melt != null and melt.remaining > 0.0, step)
+	for id: StringName in _coating:
+		var coating := line.active_cell(id)
+		var flowing := coating != null and coating.inside > 0.0 and not coating.blocked()
+		_coating[id].animate(line.cell_machines[id].total_output, flowing, step)
+		_pose_packers(line, id, _coating[id].outfeed, coating, flowing, camera, delta)
 	var mixer := line.active_cell(&"CreamMixer")
-	if mixer != null:
+	if mixer != null and _cream_motor != null:
 		_cream_motor.rotation.y = fposmod(mixer.remaining * 3.0, TAU)
 	for id: StringName in CELL_ART:
 		if not _processing_models.has(id):
 			continue
 		var cell := line.active_cell(id)
 		_processing_models[id].animate(cell != null and cell.machine.state == Line.Machine.State.RUNNING, delta)
-	var step := delta if line.playing else 0.0
 	if _gum_mixer != null:
 		var batch := line.active_cell(&"GumMixer")
 		_gum_mixer.animate(batch != null and batch.remaining > 0.0, step)
@@ -1304,16 +1383,30 @@ func _refresh_erp(line: Line) -> void:
 		_equipment[&"RawWarehouse"].update_machine("RM  Raw materials", "%d / %d pallet positions%s" % [room.used, room.capacity,
 			" · %d at dock" % room.waiting.size() if not room.waiting.is_empty() else ""], Palette.BLOCKED if blocked else Palette.SFG)
 	_refresh_sfg(book)
-	_tint_coating(line.order_at(&"Packer"), &"PackagingWIP", _equipment[&"PackagingWIP"].inventory_slots)
+	_dress_pack_wip(line)
 
 
-func _tint_coating(order: Dictionary, id: StringName, markers: Array[Node3D]) -> void:
-	if order.is_empty() or _coating_colors.get(id, "") == order.recipe.spec.coating_color:
+## Packer 01's WIP shelf holds the running order's input: coated wafers on sheet pans, plain
+## fingers in crates.
+func _dress_pack_wip(line: Line) -> void:
+	var order := line.order_at(&"Packer")
+	if order.is_empty() or _pack_wip_sets.is_empty():
 		return
-	_coating_colors[id] = order.recipe.spec.coating_color
-	var tint := _draw.material(Color(order.recipe.spec.coating_color))
-	for wafer in markers:
-		(wafer.get_child(0) as MeshInstance3D).material_override = tint
+	var code: String = order.recipe.get("input", "")
+	if code == _pack_wip_code or code.is_empty():
+		return
+	_pack_wip_code = code
+	var kind := "fingers" if Semi.kind_of(code) == "fingers" else "bars"
+	var node := _equipment[&"PackagingWIP"]
+	for other: String in _pack_wip_sets:
+		if other != kind:
+			for slot: Node3D in _pack_wip_sets[other]:
+				slot.hide()
+	node.inventory_slots.assign(_pack_wip_sets[kind])
+	var spec: Dictionary = line.erp.catalog.materials.get(code, {})
+	var colour: String = spec.get("coating_color", "#86533f")
+	for slot: Node3D in _pack_wip_sets[kind]:
+		Semi.dress(slot, code, Color(colour) if Color.html_is_valid(colour) else Color("#86533f"))
 
 
 func view_of(id: StringName) -> Equipment:

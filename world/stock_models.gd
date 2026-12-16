@@ -55,6 +55,9 @@ var _board: Dictionary[Color, StandardMaterial3D] = {}
 static var _wafer: Dictionary[Color, Array] = {}
 static var _wafer_flat: Dictionary[Color, StandardMaterial3D] = {}
 static var _wafer_meshes: Dictionary[Vector4, ArrayMesh] = {}
+static var _pail_parts: Dictionary[String, Dictionary] = {}
+static var _pail_meshes: Dictionary[String, ArrayMesh] = {}
+static var _pail_tints: Dictionary[Color, Array] = {}
 var _grain: ImageTexture
 var _flutes: ImageTexture
 var _sack_mesh: ArrayMesh
@@ -388,6 +391,115 @@ func wafer(parent: Node3D, at: Vector3, color: Color, size: Vector3, plain: bool
 		sheets.set_surface_override_material(0, surfaces[0])
 		sheets.set_surface_override_material(1, surfaces[1])
 	return stack
+
+
+## A 20 L cream pail standing on `at` (base centre), handle grip toward +Z. Lidded on carts and in
+## the store; open at the mixer's outfeed so the filling shows. `tint_pail` colours the label and
+## filling by flavour. One mesh per pail, a surface per material.
+func cream_pail(parent: Node3D, at: Vector3, lidded: bool = true) -> Node3D:
+	var pail := Node3D.new()
+	pail.position = at
+	parent.add_child(pail)
+	var body := MeshInstance3D.new()
+	body.mesh = pail_mesh("lidded" if lidded else "open")
+	pail.add_child(body)
+	return pail
+
+
+## Label and filling of a `cream_pail` in the flavour's colour (the material's `coating_color`).
+static func tint_pail(pail: Node3D, flavour: Color) -> void:
+	var body := pail.get_child(0) as MeshInstance3D
+	if not _pail_tints.has(flavour):
+		var label := StandardMaterial3D.new()
+		label.albedo_color = flavour.lightened(0.12)
+		label.roughness = 0.7
+		var cream := StandardMaterial3D.new()
+		cream.albedo_color = flavour
+		cream.roughness = 0.32
+		_pail_tints[flavour] = [label, cream]
+	for index in body.mesh.get_surface_count():
+		match body.mesh.surface_get_name(index):
+			"label": body.set_surface_override_material(index, _pail_tints[flavour][0])
+			"cream": body.set_surface_override_material(index, _pail_tints[flavour][1])
+
+
+## Cream pail mesh: "lidded", "open" (no lid, filling shows) or "low" (about 140 triangles, no
+## handle; for the SFG store's instanced pallets). Surfaces are named after their materials.
+static func pail_mesh(variant: String) -> ArrayMesh:
+	if _pail_meshes.has(variant):
+		return _pail_meshes[variant]
+	var surfaces := pail_surfaces(variant == "low")
+	var result := ArrayMesh.new()
+	for name: String in surfaces:
+		if name == ("cream" if variant != "open" else "lid"):
+			continue
+		var part: ArrayMesh = surfaces[name]
+		result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, part.surface_get_arrays(0))
+		result.surface_set_material(result.get_surface_count() - 1, part.surface_get_material(0))
+		result.surface_set_name(result.get_surface_count() - 1, name)
+	_pail_meshes[variant] = result
+	return result
+
+
+## The pail GLB (tools/blender/build_cream_pail.py) as one single-surface mesh per material name,
+## placed in pail space, each with the game's material for it. Read once.
+static func pail_surfaces(low: bool = false) -> Dictionary:
+	var path := "res://assets/cream/cream_pail_low.glb" if low else "res://assets/cream/cream_pail.glb"
+	if _pail_parts.has(path):
+		return _pail_parts[path]
+	var tools := {}
+	var scene := (load(path) as PackedScene).instantiate() as Node3D
+	var pending: Array = [[scene, Transform3D.IDENTITY]]
+	while not pending.is_empty():
+		var entry: Array = pending.pop_back()
+		var node: Node3D = entry[0]
+		var placed: Transform3D = entry[1] * node.transform if node != scene else Transform3D.IDENTITY
+		for child in node.get_children():
+			if child is Node3D:
+				pending.append([child, placed])
+		var piece := node as MeshInstance3D
+		if piece == null or piece.mesh == null:
+			continue
+		for index in piece.mesh.get_surface_count():
+			var source := piece.mesh.surface_get_material(index)
+			var name := source.resource_name if source != null else "pail"
+			if not tools.has(name):
+				tools[name] = SurfaceTool.new()
+				(tools[name] as SurfaceTool).begin(Mesh.PRIMITIVE_TRIANGLES)
+			(tools[name] as SurfaceTool).append_from(piece.mesh, index, placed)
+	scene.free()
+	var parts := {}
+	for name: String in tools:
+		var tool: SurfaceTool = tools[name]
+		tool.set_material(_pail_material(name))
+		var mesh := tool.commit()
+		mesh.set_meta("mergeable", true)
+		parts[name] = mesh
+	_pail_parts[path] = parts
+	return parts
+
+
+static func _pail_material(name: String) -> StandardMaterial3D:
+	var surface := StandardMaterial3D.new()
+	match name:
+		"lid", "grip":
+			surface.albedo_color = Color("#2f6fae")
+			surface.roughness = 0.45
+		"steel":
+			surface.albedo_color = Color("#b9bec2")
+			surface.metallic = 0.8
+			surface.roughness = 0.35
+		"label":
+			surface.albedo_color = Color("#e3d3ad")
+			surface.roughness = 0.7
+		"cream":
+			surface.albedo_color = Color("#e9d6a1")
+			surface.roughness = 0.32
+		_:
+			# Natural HDPE: off-white, a soft sheen.
+			surface.albedo_color = Color("#efede6")
+			surface.roughness = 0.5
+	return surface
 
 
 func carton(parent: Node3D, at: Vector3, size: Vector3) -> MeshInstance3D:

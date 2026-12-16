@@ -2,29 +2,11 @@
 	{
 		"active": true,
 		"base": 1.0,
-		"parent": "DOUGH-01",
+		"parent": "BAKED-01",
 		"parts": [
 			{
-				"code": "RM-FLOUR",
-				"qty": 0.44,
-				"scrap": 0.0,
-				"unit": "kg"
-			},
-			{
-				"code": "RM-SUGAR",
-				"qty": 0.03,
-				"scrap": 0.0,
-				"unit": "kg"
-			},
-			{
-				"code": "RM-OIL",
-				"qty": 0.01,
-				"scrap": 0.0,
-				"unit": "kg"
-			},
-			{
-				"code": "RM-WATER",
-				"qty": 0.52,
+				"code": "BATTER-01",
+				"qty": 1.0,
 				"scrap": 0.0,
 				"unit": "kg"
 			}
@@ -34,50 +16,22 @@
 	{
 		"active": true,
 		"base": 1.0,
-		"parent": "RAW-01",
-		"parts": [
-			{
-				"code": "DOUGH-01",
-				"qty": 1.0,
-				"scrap": 0.0,
-				"unit": "kg"
-			}
-		],
-		"version": 1
-	},
-	{
-		"active": true,
-		"base": 1.0,
-		"parent": "BAKED-01",
-		"parts": [
-			{
-				"code": "RAW-01",
-				"qty": 1.0,
-				"scrap": 0.0,
-				"unit": "kg"
-			}
-		],
-		"version": 1
-	},
-	{
-		"active": true,
-		"base": 1.0,
 		"parent": "COATED-1001",
 		"parts": [
 			{
-				"code": "BAKED-01",
+				"code": "CUT-CLS",
 				"qty": 0.8,
 				"scrap": 0.0,
 				"unit": "kg"
 			},
 			{
-				"code": "RM-COAT-1001",
+				"code": "TEMPERED-1001",
 				"qty": 0.2,
 				"scrap": 0.0,
 				"unit": "kg"
 			}
 		],
-		"version": 1
+		"version": 2
 	},
 	{
 		"active": true,
@@ -85,7 +39,7 @@
 		"parent": "FG-1001",
 		"parts": [
 			{
-				"code": "COOLED-1001",
+				"code": "COATED-1001",
 				"qty": 5.0,
 				"scrap": 0.0,
 				"unit": "kg"
@@ -115,7 +69,7 @@
 				"unit": "ea"
 			}
 		],
-		"version": 3
+		"version": 4
 	},
 	{
 		"active": true,
@@ -123,19 +77,19 @@
 		"parent": "COATED-1002",
 		"parts": [
 			{
-				"code": "BAKED-01",
+				"code": "CUT-CLS",
 				"qty": 0.8,
 				"scrap": 0.0,
 				"unit": "kg"
 			},
 			{
-				"code": "RM-COAT-1002",
+				"code": "TEMPERED-1002",
 				"qty": 0.2,
 				"scrap": 0.0,
 				"unit": "kg"
 			}
 		],
-		"version": 1
+		"version": 2
 	},
 	{
 		"active": true,
@@ -143,7 +97,7 @@
 		"parent": "FG-1002",
 		"parts": [
 			{
-				"code": "COOLED-1002",
+				"code": "COATED-1002",
 				"qty": 5.0,
 				"scrap": 0.0,
 				"unit": "kg"
@@ -173,7 +127,7 @@
 				"unit": "ea"
 			}
 		],
-		"version": 4
+		"version": 5
 	},
 	{
 		"active": true,
@@ -181,19 +135,19 @@
 		"parent": "COATED-1003",
 		"parts": [
 			{
-				"code": "BAKED-01",
+				"code": "CUT-CLS",
 				"qty": 0.8,
 				"scrap": 0.0,
 				"unit": "kg"
 			},
 			{
-				"code": "RM-COAT-1003",
+				"code": "TEMPERED-1003",
 				"qty": 0.2,
 				"scrap": 0.0,
 				"unit": "kg"
 			}
 		],
-		"version": 1
+		"version": 2
 	},
 	{
 		"active": true,
@@ -201,7 +155,7 @@
 		"parent": "FG-1003",
 		"parts": [
 			{
-				"code": "COOLED-1003",
+				"code": "COATED-1003",
 				"qty": 5.0,
 				"scrap": 0.0,
 				"unit": "kg"
@@ -231,7 +185,7 @@
 				"unit": "ea"
 			}
 		],
-		"version": 4
+		"version": 5
 	},
 	{
 		"active": true,
@@ -239,19 +193,19 @@
 		"parent": "COATED-1004",
 		"parts": [
 			{
-				"code": "BAKED-01",
+				"code": "CUT-CLS",
 				"qty": 0.8,
 				"scrap": 0.0,
 				"unit": "kg"
 			},
 			{
-				"code": "RM-COAT-1004",
+				"code": "TEMPERED-1004",
 				"qty": 0.2,
 				"scrap": 0.0,
 				"unit": "kg"
 			}
 		],
-		"version": 1
+		"version": 2
 	},
 	{
 		"active": true,
@@ -259,7 +213,7 @@
 		"parent": "FG-1004",
 		"parts": [
 			{
-				"code": "COOLED-1004",
+				"code": "COATED-1004",
 				"qty": 5.0,
 				"scrap": 0.0,
 				"unit": "kg"
@@ -289,7 +243,7 @@
 				"unit": "ea"
 			}
 		],
-		"version": 4
+		"version": 5
 	},
 	{
 		"active": true,
@@ -297,19 +251,19 @@
 		"parent": "COATED-1005",
 		"parts": [
 			{
-				"code": "BAKED-01",
+				"code": "CUT-CLS",
 				"qty": 0.8,
 				"scrap": 0.0,
 				"unit": "kg"
 			},
 			{
-				"code": "RM-COAT-1005",
+				"code": "TEMPERED-1005",
 				"qty": 0.2,
 				"scrap": 0.0,
 				"unit": "kg"
 			}
 		],
-		"version": 1
+		"version": 2
 	},
 	{
 		"active": true,
@@ -317,7 +271,7 @@
 		"parent": "FG-1005",
 		"parts": [
 			{
-				"code": "COOLED-1005",
+				"code": "COATED-1005",
 				"qty": 5.0,
 				"scrap": 0.0,
 				"unit": "kg"
@@ -347,7 +301,7 @@
 				"unit": "ea"
 			}
 		],
-		"version": 4
+		"version": 5
 	},
 	{
 		"parent": "CREAM-VAN",
@@ -382,38 +336,24 @@
 		]
 	},
 	{
-		"parent": "BLOCK-VAN",
-		"base": 1.0,
-		"version": 1,
 		"active": true,
+		"base": 1.0,
+		"parent": "CUT-VAN",
 		"parts": [
 			{
 				"code": "BAKED-01",
 				"qty": 0.7,
-				"unit": "kg",
-				"scrap": 0
+				"scrap": 0.0,
+				"unit": "kg"
 			},
 			{
 				"code": "CREAM-VAN",
 				"qty": 0.3,
-				"unit": "kg",
-				"scrap": 0
+				"scrap": 0.0,
+				"unit": "kg"
 			}
-		]
-	},
-	{
-		"parent": "CUT-VAN",
-		"base": 1.0,
-		"version": 1,
-		"active": true,
-		"parts": [
-			{
-				"code": "BLOCK-VAN",
-				"qty": 1,
-				"unit": "kg",
-				"scrap": 0
-			}
-		]
+		],
+		"version": 2
 	},
 	{
 		"parent": "CREAM-HAZ",
@@ -448,38 +388,24 @@
 		]
 	},
 	{
-		"parent": "BLOCK-HAZ",
-		"base": 1.0,
-		"version": 1,
 		"active": true,
+		"base": 1.0,
+		"parent": "CUT-HAZ",
 		"parts": [
 			{
 				"code": "BAKED-01",
 				"qty": 0.7,
-				"unit": "kg",
-				"scrap": 0
+				"scrap": 0.0,
+				"unit": "kg"
 			},
 			{
 				"code": "CREAM-HAZ",
 				"qty": 0.3,
-				"unit": "kg",
-				"scrap": 0
+				"scrap": 0.0,
+				"unit": "kg"
 			}
-		]
-	},
-	{
-		"parent": "CUT-HAZ",
-		"base": 1.0,
-		"version": 1,
-		"active": true,
-		"parts": [
-			{
-				"code": "BLOCK-HAZ",
-				"qty": 1,
-				"unit": "kg",
-				"scrap": 0
-			}
-		]
+		],
+		"version": 2
 	},
 	{
 		"parent": "CREAM-COC",
@@ -514,233 +440,113 @@
 		]
 	},
 	{
-		"parent": "BLOCK-COC",
-		"base": 1.0,
-		"version": 1,
 		"active": true,
+		"base": 1.0,
+		"parent": "CUT-COC",
 		"parts": [
 			{
 				"code": "BAKED-01",
 				"qty": 0.7,
-				"unit": "kg",
-				"scrap": 0
+				"scrap": 0.0,
+				"unit": "kg"
 			},
 			{
 				"code": "CREAM-COC",
 				"qty": 0.3,
-				"unit": "kg",
-				"scrap": 0
+				"scrap": 0.0,
+				"unit": "kg"
 			}
-		]
+		],
+		"version": 2
 	},
 	{
-		"parent": "CUT-COC",
-		"base": 1.0,
-		"version": 1,
 		"active": true,
-		"parts": [
-			{
-				"code": "BLOCK-COC",
-				"qty": 1,
-				"unit": "kg",
-				"scrap": 0
-			}
-		]
-	},
-	{
+		"base": 1.0,
 		"parent": "CUT-HAZ-MINI",
-		"base": 1.0,
-		"version": 1,
-		"active": true,
 		"parts": [
 			{
-				"code": "BLOCK-HAZ",
-				"qty": 1,
-				"unit": "kg",
-				"scrap": 0
+				"code": "BAKED-01",
+				"qty": 0.7,
+				"scrap": 0.0,
+				"unit": "kg"
+			},
+			{
+				"code": "CREAM-HAZ",
+				"qty": 0.3,
+				"scrap": 0.0,
+				"unit": "kg"
 			}
-		]
+		],
+		"version": 2
 	},
 	{
-		"parent": "COATED-2001",
-		"base": 1.0,
-		"version": 1,
 		"active": true,
+		"base": 1.0,
+		"parent": "COATED-2001",
 		"parts": [
 			{
 				"code": "CUT-VAN",
 				"qty": 0.8,
-				"unit": "kg",
-				"scrap": 0
+				"scrap": 0.0,
+				"unit": "kg"
 			},
 			{
-				"code": "RM-COAT-1001",
+				"code": "TEMPERED-1001",
 				"qty": 0.2,
-				"unit": "kg",
-				"scrap": 0
+				"scrap": 0.0,
+				"unit": "kg"
 			}
-		]
+		],
+		"version": 2
 	},
 	{
-		"parent": "COATED-2002",
-		"base": 1.0,
-		"version": 1,
 		"active": true,
+		"base": 1.0,
+		"parent": "COATED-2002",
 		"parts": [
 			{
 				"code": "CUT-HAZ",
 				"qty": 0.8,
-				"unit": "kg",
-				"scrap": 0
+				"scrap": 0.0,
+				"unit": "kg"
 			},
 			{
-				"code": "RM-COAT-1002",
+				"code": "TEMPERED-1002",
 				"qty": 0.2,
-				"unit": "kg",
-				"scrap": 0
+				"scrap": 0.0,
+				"unit": "kg"
 			}
-		]
+		],
+		"version": 2
 	},
 	{
-		"parent": "COATED-2003",
-		"base": 1.0,
-		"version": 1,
 		"active": true,
+		"base": 1.0,
+		"parent": "COATED-2003",
 		"parts": [
 			{
 				"code": "CUT-COC",
 				"qty": 0.8,
-				"unit": "kg",
-				"scrap": 0
+				"scrap": 0.0,
+				"unit": "kg"
 			},
 			{
-				"code": "RM-COAT-1003",
+				"code": "TEMPERED-1003",
 				"qty": 0.2,
-				"unit": "kg",
-				"scrap": 0
+				"scrap": 0.0,
+				"unit": "kg"
 			}
-		]
-	},
-	{
-		"parent": "COOLED-1001",
-		"base": 1.0,
-		"version": 1,
-		"active": true,
-		"parts": [
-			{
-				"code": "COATED-1001",
-				"qty": 1,
-				"unit": "kg",
-				"scrap": 0
-			}
-		]
-	},
-	{
-		"parent": "COOLED-1002",
-		"base": 1.0,
-		"version": 1,
-		"active": true,
-		"parts": [
-			{
-				"code": "COATED-1002",
-				"qty": 1,
-				"unit": "kg",
-				"scrap": 0
-			}
-		]
-	},
-	{
-		"parent": "COOLED-1003",
-		"base": 1.0,
-		"version": 1,
-		"active": true,
-		"parts": [
-			{
-				"code": "COATED-1003",
-				"qty": 1,
-				"unit": "kg",
-				"scrap": 0
-			}
-		]
-	},
-	{
-		"parent": "COOLED-1004",
-		"base": 1.0,
-		"version": 1,
-		"active": true,
-		"parts": [
-			{
-				"code": "COATED-1004",
-				"qty": 1,
-				"unit": "kg",
-				"scrap": 0
-			}
-		]
-	},
-	{
-		"parent": "COOLED-1005",
-		"base": 1.0,
-		"version": 1,
-		"active": true,
-		"parts": [
-			{
-				"code": "COATED-1005",
-				"qty": 1,
-				"unit": "kg",
-				"scrap": 0
-			}
-		]
-	},
-	{
-		"parent": "COOLED-2001",
-		"base": 1.0,
-		"version": 1,
-		"active": true,
-		"parts": [
-			{
-				"code": "COATED-2001",
-				"qty": 1,
-				"unit": "kg",
-				"scrap": 0
-			}
-		]
-	},
-	{
-		"parent": "COOLED-2002",
-		"base": 1.0,
-		"version": 1,
-		"active": true,
-		"parts": [
-			{
-				"code": "COATED-2002",
-				"qty": 1,
-				"unit": "kg",
-				"scrap": 0
-			}
-		]
-	},
-	{
-		"parent": "COOLED-2003",
-		"base": 1.0,
-		"version": 1,
-		"active": true,
-		"parts": [
-			{
-				"code": "COATED-2003",
-				"qty": 1,
-				"unit": "kg",
-				"scrap": 0
-			}
-		]
+		],
+		"version": 2
 	},
 	{
 		"parent": "FG-2001",
 		"base": 5.0,
-		"version": 2,
+		"version": 3,
 		"active": true,
 		"parts": [
 			{
-				"code": "COOLED-2001",
+				"code": "COATED-2001",
 				"qty": 5.0,
 				"unit": "kg",
 				"scrap": 0
@@ -774,11 +580,11 @@
 	{
 		"parent": "FG-2002",
 		"base": 5.0,
-		"version": 2,
+		"version": 3,
 		"active": true,
 		"parts": [
 			{
-				"code": "COOLED-2002",
+				"code": "COATED-2002",
 				"qty": 5.0,
 				"unit": "kg",
 				"scrap": 0
@@ -812,11 +618,11 @@
 	{
 		"parent": "FG-2003",
 		"base": 5.0,
-		"version": 2,
+		"version": 3,
 		"active": true,
 		"parts": [
 			{
-				"code": "COOLED-2003",
+				"code": "COATED-2003",
 				"qty": 5.0,
 				"unit": "kg",
 				"scrap": 0
@@ -2178,5 +1984,145 @@
 				"scrap": 0
 			}
 		]
+	},
+	{
+		"active": true,
+		"base": 1.0,
+		"parent": "BATTER-01",
+		"parts": [
+			{
+				"code": "RM-FLOUR",
+				"qty": 0.44,
+				"scrap": 0.0,
+				"unit": "kg"
+			},
+			{
+				"code": "RM-WATER",
+				"qty": 0.52,
+				"scrap": 0.0,
+				"unit": "kg"
+			},
+			{
+				"code": "RM-SUGAR",
+				"qty": 0.02,
+				"scrap": 0.0,
+				"unit": "kg"
+			},
+			{
+				"code": "RM-OIL",
+				"qty": 0.01,
+				"scrap": 0.0,
+				"unit": "kg"
+			},
+			{
+				"code": "RM-LECITHIN",
+				"qty": 0.005,
+				"scrap": 0.0,
+				"unit": "kg"
+			},
+			{
+				"code": "RM-SODA",
+				"qty": 0.003,
+				"scrap": 0.0,
+				"unit": "kg"
+			},
+			{
+				"code": "RM-SALT",
+				"qty": 0.002,
+				"scrap": 0.0,
+				"unit": "kg"
+			}
+		],
+		"version": 1
+	},
+	{
+		"active": true,
+		"base": 1.0,
+		"parent": "CUT-CLS",
+		"parts": [
+			{
+				"code": "BAKED-01",
+				"qty": 0.8,
+				"scrap": 0.0,
+				"unit": "kg"
+			},
+			{
+				"code": "CREAM-COC",
+				"qty": 0.2,
+				"scrap": 0.0,
+				"unit": "kg"
+			}
+		],
+		"version": 1
+	},
+	{
+		"active": true,
+		"base": 1.0,
+		"parent": "TEMPERED-1001",
+		"parts": [
+			{
+				"code": "RM-COAT-1001",
+				"qty": 1.0,
+				"scrap": 0.0,
+				"unit": "kg"
+			}
+		],
+		"version": 1
+	},
+	{
+		"active": true,
+		"base": 1.0,
+		"parent": "TEMPERED-1002",
+		"parts": [
+			{
+				"code": "RM-COAT-1002",
+				"qty": 1.0,
+				"scrap": 0.0,
+				"unit": "kg"
+			}
+		],
+		"version": 1
+	},
+	{
+		"active": true,
+		"base": 1.0,
+		"parent": "TEMPERED-1003",
+		"parts": [
+			{
+				"code": "RM-COAT-1003",
+				"qty": 1.0,
+				"scrap": 0.0,
+				"unit": "kg"
+			}
+		],
+		"version": 1
+	},
+	{
+		"active": true,
+		"base": 1.0,
+		"parent": "TEMPERED-1004",
+		"parts": [
+			{
+				"code": "RM-COAT-1004",
+				"qty": 1.0,
+				"scrap": 0.0,
+				"unit": "kg"
+			}
+		],
+		"version": 1
+	},
+	{
+		"active": true,
+		"base": 1.0,
+		"parent": "TEMPERED-1005",
+		"parts": [
+			{
+				"code": "RM-COAT-1005",
+				"qty": 1.0,
+				"scrap": 0.0,
+				"unit": "kg"
+			}
+		],
+		"version": 1
 	}
 ]

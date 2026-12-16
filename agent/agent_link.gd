@@ -1,8 +1,9 @@
 extends RefCounted
 ## Newline-delimited JSON over TCP on 127.0.0.1, shared by the headless server and the live game.
 ##
-## Each client sends one request at a time and waits for its reply. A live time command replies
-## later: the link keeps that client until the API reports the command finished.
+## Each client sends one request at a time and gets its reply at once. Agents never control time:
+## the link locks the API's clock (it runs on its own at AgentAPI.AGENT_SPEED), and the clock owner
+## (the game or the headless server) reports played time through `tick`.
 
 const API = preload("res://agent/agent_api.gd")
 const MAX_LINE_BYTES := 1 << 20
@@ -15,11 +16,11 @@ var port := 0
 var _server := TCPServer.new()
 var _clients: Array[StreamPeerTCP] = []
 var _buffers: Array[PackedByteArray] = []
-var _waiting: StreamPeerTCP
 
 
 func _init(agent_api: API) -> void:
 	api = agent_api
+	api.lock_clock()
 
 
 func listen(requested_port: int) -> String:
@@ -47,8 +48,6 @@ func poll() -> bool:
 		var client := _clients[i]
 		client.poll()
 		if client.get_status() != StreamPeerTCP.STATUS_CONNECTED:
-			if client == _waiting:
-				_waiting = null
 			_clients.remove_at(i)
 			_buffers.remove_at(i)
 			continue
@@ -77,12 +76,9 @@ func poll() -> bool:
 	return busy
 
 
-## Live mode: report played simulation time and deliver a finished time command.
+## Report simulated time the clock owner just played.
 func tick(seconds: float) -> void:
-	var reply := api.live_step(seconds)
-	if not reply.is_empty() and _waiting != null:
-		_send(_waiting, reply)
-		_waiting = null
+	api.clock_step(seconds)
 
 
 func _answer(client: StreamPeerTCP, text: String) -> void:
@@ -97,11 +93,7 @@ func _answer(client: StreamPeerTCP, text: String) -> void:
 		else:
 			_send(client, {"ok": false, "error": "The live game stays open. Close it from its window."})
 		return
-	var response := api.handle(request)
-	if response.get("pending", false):
-		_waiting = client
-		return
-	_send(client, response)
+	_send(client, api.handle(request))
 
 
 func _send(client: StreamPeerTCP, response: Dictionary) -> void:

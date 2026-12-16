@@ -1,5 +1,5 @@
 extends SceneTree
-## The aisle floor plan, its lanes as layout data, and the original plan kept for older saves.
+## The zoned floor plan (rooms off a main transfer hall), plus the geometry of the older aisle and original plans.
 
 const Line = preload("res://simulation/production_line.gd")
 const Layout = Line.Layout
@@ -15,6 +15,8 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	_zoned_plan()
+	_room_routes()
 	_new_plan()
 	_flow_distances()
 	_rack_levels()
@@ -36,10 +38,85 @@ func _length(path: Array[Vector3], start: Vector3 = Vector3.INF) -> float:
 	return total
 
 
-func _new_plan() -> void:
+func _aisle() -> Layout:
+	return Layout.new(Vector2i.ZERO, "", {}, false, "aisle-v1")
+
+
+func _zoned_plan() -> void:
 	var plan := Layout.new()
 	_check(plan.validate().is_empty(), "The default plan validates: " + plan.validate())
-	_check(plan.grid.size == Vector2i(120, 75) and plan.plan_id == "aisle-v1" and not plan.legacy, "Default hall is 120 × 75 m on the aisle plan")
+	_check(plan.grid.size == Vector2i(192, 72) and plan.plan_id == "zones-v1" and not plan.legacy and plan.has_hall(),
+		"Default building is 192 × 72 m on the zoned plan")
+	_check(plan.hall_band == Vector2(30, 42) and plan.cart_lane > 30.0 and plan.cart_lane < 42.0 and plan.lift_lane > 30.0
+		and plan.lift_lane < 42.0, "All hall lanes run inside the 12 m transfer hall")
+	var where := {&"BakingLine01": &"WaferRoom", &"CoatingLine02": &"WaferRoom", &"CreamMixer": &"WaferRoom", &"FillingLine": &"WaferRoom",
+		&"BatterMixer": &"WaferRoom", &"CoatingKitchen": &"WaferRoom",
+		&"GumMixer": &"GumRoom", &"GumPan03": &"GumRoom", &"NutRoaster": &"GumRoom", &"SFGWarehouse": &"SFGRoom",
+		&"Packer": &"PackagingRoom", &"Palletizer": &"PackagingRoom", &"Packer02": &"PackagingRoom", &"PouchPacker": &"PackagingRoom",
+		&"WalletPacker": &"PackagingRoom", &"BottleFiller": &"PackagingRoom"}
+	for id: StringName in where:
+		var room := plan.room_at(Vector2(plan.objects[id].footprint().get_center()))
+		_check(room.get("id") == where[id], "%s stands in %s" % [id, where[id]])
+	for id: StringName in [&"RawWarehouse", &"Warehouse"]:
+		var area := Rect2(plan.objects[id].footprint())
+		_check(area.end.y <= plan.hall_band.x or area.position.y >= plan.hall_band.y, "%s stays out of the transfer hall" % id)
+	_check(plan.objects[&"RawWarehouse"].footprint().position.x <= 1 and plan.objects[&"Warehouse"].footprint().end.x >= plan.grid.size.x - 1,
+		"Raw materials come in at the west end and finished goods leave at the east end")
+	# A machine cannot be moved through a room wall.
+	var mixer: Layout.Placement = plan.objects[&"BatterMixer"]
+	_check("room wall" in plan.validate_move(&"BatterMixer", Vector2i(121, 60), mixer.turns), "Equipment cannot straddle a room wall")
+	_check(not plan.validate_move(&"BatterMixer", Vector2i(mixer.cell.x, 33), mixer.turns).is_empty(), "Equipment cannot stand in the transfer hall")
+	var data := plan.snapshot()
+	_check(data.get("rooms", []).size() == plan.rooms.size() and data.plan == "zones-v1" and data.lanes.has("hall"), "A snapshot carries the rooms")
+	var again := Layout.new(Vector2i.ZERO, "", data)
+	_check(again.error.is_empty() and again.rooms.size() == plan.rooms.size() and again.wall_runs.size() == plan.wall_runs.size()
+		and again.validate().is_empty(), "A zoned snapshot restores its rooms and walls")
+
+
+func _crosses_wall(plan: Layout, start: Vector3, path: Array[Vector3]) -> bool:
+	var from := plan.grid.coordinates(start)
+	for point in path:
+		var to := plan.grid.coordinates(point)
+		for wall: Rect2 in plan._walls:
+			if plan._segment_hits(from, to, wall):
+				return true
+		from = to
+	return false
+
+
+func _room_routes() -> void:
+	var plan := Layout.new()
+	# Carts, the handler and the forklift reach the hall through doors, never through walls.
+	var coated := plan.port(&"CoatingLine01", &"output_dock")
+	var wip := plan.port(&"PackagingWIP", &"coated_dock")
+	var haul := plan.route(coated, wip, plan.cart_lane)
+	_check(not haul.is_empty() and not _crosses_wall(plan, coated, haul), "Coated wafers go to packaging WIP through the doors")
+	var sheets := plan.port(&"BakingLine01", &"output_dock")
+	var filling := plan.port(&"FillingLine", &"input_dock")
+	var inside := plan.route(sheets, filling, plan.cart_lane)
+	var stays := inside.all(func(point: Vector3) -> bool: return plan.room_at(plan.grid.coordinates(point)).get("id") == &"WaferRoom")
+	_check(not inside.is_empty() and stays, "A cart from a baking line to the filling line stays inside the wafer room")
+	var door := plan.supply_point("RM-WH")
+	for location in ["BATTER-IN", "TEMPER-IN", "GUM-IN", "NUT-IN", "PACK-IN", "PACK-IN-02"]:
+		var stop := plan.supply_point(location)
+		var trip := plan.supply_route(door, stop)
+		_check(not trip.is_empty() and not _crosses_wall(plan, door, trip), "The handler reaches %s through a door" % location)
+	var home := plan.lift_home()
+	var approach := plan.pallet_approach(1)
+	var pickup := plan.route(home, approach, plan.lift_lane)
+	_check(not pickup.is_empty() and not _crosses_wall(plan, home, pickup), "The forklift reaches the palletizer through the packaging door")
+	for slot in [0, 23, 47, 95]:
+		var store := plan.lift_to_slot(approach, slot)
+		_check(not _crosses_wall(plan, approach, store) and store.back().is_equal_approx(plan.warehouse_approach(slot)),
+			"The forklift drives pallet %d into the FG store through its door" % slot)
+	_check(not plan.warehouse_approach(95).is_equal_approx(plan.warehouse_approach(0)) and plan.lift_to_slot(approach, 95).size() == plan.lift_to_slot(approach, 23).size(),
+		"Upper-level slots use their ground position's aisle")
+
+
+func _new_plan() -> void:
+	var plan := _aisle()
+	_check(plan.validate().is_empty(), "The aisle plan validates: " + plan.validate())
+	_check(plan.grid.size == Vector2i(120, 75) and plan.plan_id == "aisle-v1" and not plan.legacy and not plan.has_hall(), "The aisle plan is 120 × 75 m")
 	_check(is_equal_approx(plan.cart_lane, 17.2) and is_equal_approx(plan.walk_lane, 16.75) and is_equal_approx(plan.supply_lane, 17.0)
 		and is_equal_approx(plan.lift_lane, 17.0), "Lanes come from the layout file")
 	var south_row := [&"CreamMixer", &"Spreader", &"Cutter", &"GumMixer", &"GumSheeter", &"GumConditioner", &"GumPan01", &"SFGWarehouse"]
@@ -66,7 +143,7 @@ func _new_plan() -> void:
 
 
 func _flow_distances() -> void:
-	var plan := Layout.new()
+	var plan := _aisle()
 	var door := plan.supply_point("RM-WH")
 	var stage := plan.supply_point("RM-STAGE")
 	var route := plan.supply_route(door, stage)
@@ -82,7 +159,7 @@ func _flow_distances() -> void:
 
 
 func _rack_levels() -> void:
-	var plan := Layout.new()
+	var plan := _aisle()
 	_check(plan.warehouse_slot_count() == 96 and plan.warehouse_position_count() == 24, "The FG warehouse holds 96 pallets on 24 positions, four levels")
 	_check(plan.warehouse_slot(5).is_equal_approx(plan.warehouse_slot(5 + 24 * 3)) and plan.warehouse_approach(5).is_equal_approx(plan.warehouse_approach(53)),
 		"Upper levels share the ground position and the forklift approach")
@@ -91,7 +168,7 @@ func _rack_levels() -> void:
 	var room := Layout.WarehouseRoom.new(plan.objects[&"Warehouse"].size, true)
 	_check(room.rack_levels.size() == 3 and is_equal_approx(room.rack_levels[2], plan.warehouse_height(95)), "The drawn rack beams match the storage heights")
 	var line := Line.new()
-	line.enable_erp(false)
+	line.enable_erp()
 	_check(line.warehouse.size() == 96 and line.warehouse.find(null) == 0, "A new line fills the floor level first")
 	_check(is_equal_approx(line.storage_handling_seconds(0), Line.LIFT_HANDLING_SECONDS)
 		and is_equal_approx(line.storage_handling_seconds(95), Line.LIFT_HANDLING_SECONDS + 3.0 * Line.LIFT_LEVEL_SECONDS), "Each level adds mast time to storing a pallet")
@@ -100,10 +177,12 @@ func _rack_levels() -> void:
 
 
 func _freight_lift() -> void:
-	var plan := Layout.new()
+	_check(not Layout.new().has_freight_lift(), "The zoned plan has no mezzanine and no freight lift")
+	var plan := _aisle()
+	_check(plan.has_freight_lift(), "The aisle plan keeps the freight lift to its mezzanine")
 	var door := plan.supply_point("RM-WH")
 	var stage := plan.supply_point("RM-STAGE")
-	_check(plan.has_freight_lift() and stage.y > 3.0 and is_equal_approx(plan.freight_lift_base().y, 0.0), "The aisle plan has a freight lift to the mezzanine")
+	_check(stage.y > 3.0 and is_equal_approx(plan.freight_lift_base().y, 0.0), "The lift lands on the hall floor")
 	for route: Array[Vector3] in [plan.supply_route(door, stage), plan.supply_route(stage, door)]:
 		var previous: Vector3 = door if route.back() == stage else stage
 		var climbs := 0
@@ -134,11 +213,12 @@ func _original_plan() -> void:
 		and is_equal_approx(original.supply_lane, Layout.SUPPLY_LANE) and original.cart_aisle_end() == 97, "It keeps its size and constant lanes")
 	_check(original.snapshot().has("lanes") == false and original.lanes_snapshot().is_empty(), "A legacy layout saves without lane data")
 	var shipped: Layout = Layout.new()
-	_check(original.objects[&"Oven"].cell != shipped.objects[&"Oven"].cell, "The two plans differ")
+	_check(original.grid.size != shipped.grid.size and _aisle().grid.size != shipped.grid.size and original.objects[&"Oven"].cell != _aisle().objects[&"Oven"].cell,
+		"The three plans differ")
 
 
 func _persistence() -> void:
-	var plan := Layout.new()
+	var plan := _aisle()
 	var data := plan.snapshot()
 	_check(data.lanes.cart == 17.2 and data.plan == "aisle-v1" and data.size == [120, 75], "A snapshot carries lanes, plan and size")
 	var again := Layout.new(Vector2i.ZERO, "", data)
@@ -148,16 +228,17 @@ func _persistence() -> void:
 	var old := Layout.new(Vector2i.ZERO, "", legacy_data)
 	_check(old.error.is_empty() and old.legacy and is_equal_approx(old.cart_lane, Layout.CART_LANE) and old.validate().is_empty(),
 		"A save without lanes restores as the original plan")
-	var line := Line.new(Layout.new(Vector2i.ZERO, "", {}, true))
-	line.enable_erp(false)
-	var restored := Save.restore(Save.snapshot(line))
-	_check(restored.error.is_empty() and restored.line.layout.legacy and restored.line.layout.grid.size == Vector2i(120, 100),
-		"A saved simulation on the original plan resumes on it")
-	var modern := Line.new()
-	modern.enable_erp(false)
-	var modern_restored := Save.restore(Save.snapshot(modern))
-	_check(modern_restored.error.is_empty() and not modern_restored.line.layout.legacy and modern_restored.line.layout.plan_id == "aisle-v1",
-		"A saved simulation on the aisle plan resumes on it")
+	var original_line := Line.new(Layout.new(Vector2i.ZERO, "", {}, true))
+	original_line.enable_erp()
+	_check(not original_line.validation_error.is_empty(), "The older plans cannot run the rebuilt wafer process")
+	var zoned := Line.new()
+	zoned.enable_erp()
+	var zoned_restored := Save.restore(Save.snapshot(zoned))
+	_check(zoned_restored.error.is_empty() and zoned_restored.line.layout.plan_id == "zones-v1" and zoned_restored.line.layout.has_hall()
+		and zoned_restored.line.layout.rooms.size() == zoned.layout.rooms.size(), "A saved simulation on the zoned plan resumes with its rooms")
+	var aisle_editor := Editor.new(Line.new(_aisle()))
+	_check(aisle_editor.reset_default().is_empty() and aisle_editor.line.layout.plan_id == "aisle-v1"
+		and aisle_editor.line.layout.objects[&"Oven"].cell == _aisle().objects[&"Oven"].cell, "Default on an aisle-plan instance keeps the aisle positions")
 	var broken := plan.snapshot()
 	broken.lanes.cart = "north"
 	_check(not Layout.new(Vector2i.ZERO, "", broken).error.is_empty(), "A lane that is not a number is rejected")
@@ -167,12 +248,12 @@ func _persistence() -> void:
 
 func _layout_files() -> void:
 	var line := Line.new()
-	line.enable_erp(false)
+	line.enable_erp()
 	var editor := Editor.new(line)
 	var path := "user://floor-plan-test-%d.json" % OS.get_process_id()
 	_check(editor.save(path).is_empty(), "Save the layout file")
 	var payload: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
-	_check(payload.get("plan") == "aisle-v1", "The layout file names its floor plan")
+	_check(payload.get("plan") == "zones-v1", "The layout file names its floor plan")
 	_check(Editor.new(Line.new()).load_layout(path).is_empty(), "It loads on the same plan")
 	payload.erase("plan")
 	var file := FileAccess.open(path, FileAccess.WRITE)

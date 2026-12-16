@@ -177,3 +177,25 @@ Uncapped FPS varied by about 25 FPS between back-to-back runs of the same hour, 
 ## Panned-nut line (Nov 2026)
 
 Same M4 Pro, Godot 4.7.2 Compatibility, 1280 × 800, uncapped and without vsync, home view of a new instance, median of 300 frames after 120 warm-up frames. Before the nut line: 6.90 ms (145 FPS), about 1.23 M triangles and 2,131 draws per frame (shadow passes included). With the roaster, pouch packer, their staged supplies and department signs: 6.89 ms (145 FPS), about 1.29 M triangles and 2,311 draws. The Blender models merge per material (about 12.4 k and 9.8 k triangles). Panned pieces are multimeshes of 100-triangle pieces (150 per pan, 180 on the roaster's cooling sieve) drawn only within 50 m and only while a batch runs or cools.
+
+## Zoned floor plan (Dec 2026)
+
+Godot 4.7.2 Compatibility, Apple M4 Pro, 1280 × 800, uncapped with vsync off, default ERP scene with a new simulation instance at the home view, 60 warm-up and 150 measured frames (`tools/dev/fps.gd`). Both builds measured the same way.
+
+| Plan | Frame p50 / p95, ms | FPS | Draw calls p50 | Primitives p50 | Nodes |
+|---|---|---|---|---|---|
+| Aisle plan, 120 × 75 m (previous commit) | 6.90 / 6.95 | 145 | 2,311 | 1,288,432 | 5,000 |
+| Zoned plan, 192 × 72 m | 6.90 / 7.00 | 145 | 1,410 | 1,028,969 | 5,305 |
+
+The larger building is framed from further away, so fewer detail meshes are inside their visibility ranges. The room walls add about 300 nodes and are merged per wall run. Walls between the camera and its focus switch to a low stub instead of fading, so the cutaway adds no transparency.
+
+## Rebuilt wafer process (Dec 2026)
+
+Same setup as the zoned-plan entry above (`tools/dev/fps.gd`, two runs, identical results). The old extruder, mezzanine, ovens, coaters, spreader, cutter and tunnel were replaced by the batter mixer, two baking lines, the filling line, the coating kitchen and two coating lines.
+
+| Build | Frame p50 / p95, ms | FPS | Draw calls p50 | Primitives p50 | Nodes |
+|---|---|---|---|---|---|
+| Old wafer machines (previous commit) | 6.90 / 7.00 | 145 | 1,410 | 1,028,969 | 5,305 |
+| New wafer lines | 6.89 / 8.2 | 145 | 1,385 | 1,063,709 | 5,013 |
+
+The Blender models merge per material like the nut line. Wafer sheets on the baking lines are triplanar-textured boxes, not instanced meshes. The p95 is about 1 ms higher than before; p50 is unchanged.

@@ -2,6 +2,7 @@ extends RefCounted
 ## Finite scheduling and immediate-BOM orders. Physical stock remains in the ERP ledger.
 const EPS := 0.000001
 const DAY := 86400.0
+const Clock = preload("res://erp/clock.gd")
 const MAX_DAYS := 366
 
 
@@ -93,9 +94,6 @@ static func recipe(catalog, code: String, quantity: float) -> Dictionary:
 				internal = child
 		elif stage in catalog.PREPARATION_STAGES:
 			result.mix[child] = rates[child]
-		elif stage == "coat":
-			result.coating = child
-			result.coat_rate = rates[child]
 	if not is_equal_approx(mass_rate, 1.0):
 		return {"error": "The stage BOM must conserve food mass."}
 	result.input = internal
@@ -105,14 +103,8 @@ static func recipe(catalog, code: String, quantity: float) -> Dictionary:
 		return {"error": "This operation needs one kilogram input."}
 	if stage == "gum_coat" and (result.internals.size() != 1 or rates.size() < 2 or result.mass_inputs.size() != rates.size()):
 		return {"error": "Pan coating needs one gum centre material and kilogram coating supplies."}
-	if stage == "spread" and (result.internals.size() != 2 or rates.size() != 2):
-		return {"error": "Sandwiching requires a wafer material and a cream material."}
-	if stage == "coat":
-		if rates.size() != 2 or internal.is_empty() or not result.has("coating"):
-			return {"error": "Coating needs baked wafers and one coating material."}
-		result.baked = internal
-		result.baked_rate = rates[internal]
-		result.coated = code
+	if stage in ["fill", "coat"] and (result.internals.size() != 2 or rates.size() != 2):
+		return {"error": "Filling and coating need two semi-finished kilogram inputs."}
 	if stage == "pack":
 		var packaging: Dictionary = catalog.packing_components(spec, rates)
 		if result.internals.size() != 1 or packaging.is_empty() or rates.size() != packaging.size() + 2 \
@@ -181,10 +173,6 @@ static func assignment(book, code: String, quantity: float, start: float, versio
 				data.needs[component] /= yield_factor
 			for component in data.mix:
 				data.mix[component] = data.mass_inputs[component]
-			if data.stage == "extrude":
-				data.dough_target /= yield_factor
-			data.baked_rate = data.mass_inputs.get(data.get("baked", ""), 0.0)
-			data.coat_rate = data.mass_inputs.get(data.get("coating", ""), 0.0)
 		return {"error": "", "recipe": data, "route": route, "duration": seconds, "center": op.work_center}
 	return {"error": problem}
 
@@ -193,8 +181,9 @@ static func calendar(catalog, center: String) -> Array:
 	return catalog.scheduling.work_center_calendars.get(center, catalog.scheduling.calendar)
 
 
+## Calendar windows are wall-clock times of day, so days start at midnight (see clock.gd).
 static func in_calendar(catalog, center: String, start: float, finish: float) -> bool:
-	var day := floorf(start / DAY) * DAY
+	var day := Clock.midnight(start)
 	for window in calendar(catalog, center):
 		if start >= day + window[0] and finish <= day + window[1] + EPS:
 			return true
@@ -221,7 +210,7 @@ static func next_slot(book, center: String, start: float, seconds: float, ignore
 	var candidate := maxf(0.0, start)
 	for attempt in range(occupied.size() + MAX_DAYS + 1):
 		if not in_calendar(book.catalog, center, candidate, candidate + seconds):
-			var day := floorf(candidate / DAY) * DAY
+			var day := Clock.midnight(candidate)
 			var found := false
 			for window in calendar(book.catalog, center):
 				var opening := maxf(candidate, day + window[0])
@@ -416,12 +405,15 @@ static func overlaps(catalog, parent_stage: String, child_code: String) -> bool:
 static func first_output(catalog, code: String, quantity: float, lot_kg: float = 0.0) -> float:
 	var config: Dictionary = catalog.scheduling.get("overlap", {})
 	var lot := lot_kg if lot_kg > 0.0 else float(config.get("first_lot_kg", 75.0))
-	var sample := minf(quantity, lot)
 	var best := INF
-	for route in alternatives(catalog, code, sample, 0.0):
+	for route in alternatives(catalog, code, minf(quantity, lot), 0.0):
 		var op: Dictionary = route.operations[0]
 		if not op.available or not op.has("standard"):
 			continue
+		# A hand-packed outfeed sends its first cart only when its crate stacks reach the trigger level.
+		var technical: Dictionary = op.get("technical", {})
+		var sample := minf(quantity, maxf(lot, float(technical.get("output_kg", 0.0)) * float(technical.get("collect_at", 0.0))
+			if technical.has("crate_kg") else lot))
 		var data := recipe(catalog, code, sample)
 		if data.error.is_empty():
 			best = minf(best, duration(catalog, data, op))

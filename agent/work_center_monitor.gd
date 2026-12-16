@@ -16,11 +16,12 @@ func reset() -> void:
 
 
 static func bucket(status: String, has_order: bool) -> String:
-	if status in ["Running", "Cooking", "Mixing", "Cooling", "Packaging", "Preparing"]:
+	if status in ["Running", "Mixing", "Mixing batter", "Melting and tempering", "Baking", "Filling and cutting",
+			"Enrobing and cooling", "Coating", "Roasting", "Cooling", "Packaging"]:
 		return "working"
 	if status.begins_with("Setup"):
 		return "setup"
-	if status in ["Blocked", "Ready", "Waiting for output cart"]:
+	if status in ["Blocked", "Ready", "Waiting for output cart", "Waiting for tank space"]:
 		return "blocked"
 	if status in ["Loading", "Unloading"]:
 		return "handling"

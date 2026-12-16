@@ -12,13 +12,16 @@ signal setting_requested(key: StringName, value: float)
 signal dispatch_requested(all_stock: bool)
 
 const RATE_FACTOR := &"operating_rate_factor"
-const STANDARD_SETTINGS := [&"extruder_rate", &"coater_rate", &"coater_rate_02", &"packing_rate",
-	&"batch_capacity", &"batch_capacity_02", &"cook_minutes", &"cook_minutes_02"]
+const STANDARD_SETTINGS := [&"packing_rate"]
 const STATIONS := {
+	&"BatterMixer": ["Batter Mixer 01", "01  ·  BATCH MIXER  ·  HOLDING TANK", []],
+	&"BakingLine01": ["Wafer Baking Line 01", "02  ·  TONG OVEN  ·  SHEET COOLER", []],
+	&"BakingLine02": ["Wafer Baking Line 02", "02  ·  TONG OVEN  ·  SHEET COOLER", []],
 	&"CreamMixer": ["Cream Mixer 01", "BATCH PROCESS", []],
-	&"Spreader": ["Cream Spreader 01", "SANDWICHING", []],
-	&"Cutter": ["Wafer Cutter 01", "CONTINUOUS PROCESS", []],
-	&"CoolingTunnel": ["Cooling Tunnel 01", "RESIDENCE PROCESS", []],
+	&"FillingLine": ["Wafer Filling Line 01", "03  ·  SPREADER  ·  BOOK COOLER  ·  CUTTER", []],
+	&"CoatingKitchen": ["Coating Kitchen 01", "MELTING AND TEMPERING  ·  TANKS", []],
+	&"CoatingLine01": ["Coating Line 01", "04  ·  ENROBER  ·  COOLING TUNNEL", []],
+	&"CoatingLine02": ["Coating Line 02", "04  ·  ENROBER  ·  COOLING TUNNEL", []],
 	&"Packer02": ["Packaging Line 02", "CARTON LINE", []],
 	&"GumMixer": ["Gum Mixer 01", "BATCH PROCESS  ·  Z-BLADE", []],
 	&"GumSheeter": ["Gum Sheeter 01", "CONTINUOUS PROCESS", []],
@@ -33,21 +36,10 @@ const STATIONS := {
 	&"PouchPacker": ["Pouch Packer 01", "MULTIHEAD WEIGHER  ·  VFFS", []],
 	&"RawWarehouse": ["Raw material warehouse", "ERP  ·  RM-WH", []],
 	&"SFGWarehouse": ["Semi-finished stock", "ERP  ·  SFG-WH", []],
-	&"Platform": ["Ingredient platform", "LAYOUT  ·  ELEVATED FLOOR", []],
-	&"Stairs": ["Platform stairs", "LAYOUT  ·  ACCESS", []],
-	&"RawParking": ["Raw cart parking", "LAYOUT  ·  PARKING", []],
-	&"CookedParking": ["Cooked cart parking", "LAYOUT  ·  PARKING", []],
+	&"CookedParking": ["Tray cart parking", "LAYOUT  ·  PARKING", []],
 	&"CoatedParking": ["Coated cart parking", "LAYOUT  ·  PARKING", []],
 	&"PackagingWIP": ["Packaging WIP", "ERP  ·  PACK-WIP", [&"pack_wip_capacity", &"coated_cart_capacity", &"coated_cart_count"]],
 	&"CartonBelt": ["Carton conveyor", "LAYOUT  ·  CONNECTION", []],
-	&"Hopper": ["Ingredient hopper", "01  ·  MEZZANINE", [&"sack_kg", &"hopper_capacity",
-		&"platform_speed", &"pickup_time", &"unload_time"]],
-	&"Extruder": ["Wafer extruder", "02  ·  CONTINUOUS PROCESS", [&"extruder_rate", &"raw_capacity", &"raw_count"]],
-	&"Oven": ["Oven 01", "03  ·  THERMAL PROCESS", [&"batch_capacity", &"cook_minutes",
-		&"cooked_capacity", &"cooked_count"]],
-	&"Oven02": ["Oven 02", "THERMAL PROCESS", [&"batch_capacity_02", &"cook_minutes_02", &"cooked_capacity", &"cooked_count"]],
-	&"Coater02": ["Coater 02", "CONTINUOUS PROCESS", [&"coater_rate_02", &"coater_input_02"]],
-	&"Coater": ["Coater 01", "04  ·  CONTINUOUS PROCESS", [&"coater_rate", &"coater_input"]],
 	&"Packer": ["Packaging machine", "05  ·  CARTON LINE", [&"packing_rate", &"box_kg"]],
 	&"Palletizer": ["Palletizing bays", "06  ·  OUTBOUND STAGING", [&"pallet_boxes"]],
 	&"Warehouse": ["FG warehouse", "07  ·  OUTBOUND STORAGE", []],
@@ -149,7 +141,7 @@ func select(id: StringName, line: Line) -> void:
 		_settings.remove_child(row)
 		row.queue_free()
 	_controls.clear()
-	_uses_standard = line.erp != null and line.erp.explicit_planning and line.operating_factors.has(id)
+	_uses_standard = line.erp != null and line.operating_factors.has(id)
 	if _uses_standard:
 		_add_setting(RATE_FACTOR, line.operating_factors[id] * 100, ["Operating Rate Factor (%)", 50.0, 120.0, 1.0])
 	for key: StringName in data[2]:
@@ -208,7 +200,8 @@ func refresh(line: Line) -> void:
 			_readout.text += "\n" + line.slot_name(String(_selection).trim_prefix("FGSlot").to_int())
 		return
 	match _selection:
-		&"CreamMixer", &"Spreader", &"Cutter", &"CoolingTunnel", &"Packer02", &"GumMixer", &"GumSheeter", &"FruitFormer", \
+		&"BatterMixer", &"BakingLine01", &"BakingLine02", &"CreamMixer", &"FillingLine", &"CoatingKitchen", \
+				&"CoatingLine01", &"CoatingLine02", &"Packer02", &"GumMixer", &"GumSheeter", &"FruitFormer", \
 				&"GumConditioner", &"GumPan01", &"GumPan02", &"GumPan03", &"WalletPacker", &"BottleFiller", \
 				&"NutRoaster", &"PouchPacker":
 			var cell := line.active_cell(_selection)
@@ -216,11 +209,17 @@ func refresh(line: Line) -> void:
 			_readout.text = "Awaiting order" if cell == null else "Output Staging   %s" % _stock(cell.output)
 			if cell != null:
 				for code in cell.inputs:
-					_readout.text += "\n%s   %s" % [code, _stock(cell.inputs[code])]
-				if _selection in [&"CoolingTunnel", &"GumConditioner"]:
-					_readout.text += "\nInside tunnel   %.1f kg" % cell.inside
+					_readout.text += "\n%s%s   %s" % [code, " (pumped)" if cell.piped.has(code) else "", _stock(cell.inputs[code])]
+				if cell.standard.model in ["residence", "line"]:
+					_readout.text += "\nInside the line   %.1f kg" % cell.inside
+				if cell.crated():
+					_readout.text += "\nFilled %ss   %d / %d  (cart called at %d)\nPackers' open %ss   %.1f / %.1f kg" % [
+						cell.container, cell.crates(), cell.crate_capacity(), ceili(cell.crate_capacity() * cell.collect_at - 0.001),
+						cell.container, cell.packing, cell.packers * cell.crate_kg]
 				elif cell.standard.model == "batch":
 					_readout.text += "\nBatch remaining   %.1f s" % cell.remaining
+			for tank: String in {&"BatterMixer": ["BATTER-TANK"], &"CoatingKitchen": ["COAT-TANK"]}.get(_selection, []):
+				_readout.text += "\n" + _tank(line, tank)
 		&"SFGWarehouse":
 			var used: float = line.erp.sfg_used()
 			var capacity: float = line.erp.catalog.sfg_capacity()
@@ -241,27 +240,6 @@ func refresh(line: Line) -> void:
 			_status("RM-WH · %d / %d pallet positions" % [room.used, room.capacity], Palette.BLOCKED if full else Palette.SFG)
 			_readout.text = "%d free positions · %d deliveries waiting at the dock\nOne position per pallet, part-full pallets included.\nOpen ERP stock to inspect and manage balances." % [
 				room.free, room.waiting.size()]
-		&"Hopper":
-			_status("Ingredient replenishment", Palette.SFG)
-			_readout.text = "On hand   %s\nReserved for incoming sacks   %.1f kg" % [
-				_stock(line.hopper), line.hopper_reserved]
-		&"Extruder":
-			var cart := line.raw_at_extruder
-			var output := _stock(cart.stock) if cart != null and cart.site == Line.Cart.Site.EXTRUDER else "Waiting for cart"
-			_machine(line.extruder, "Hopper   %s\nRaw cart   %s" % [_stock(line.hopper), output])
-		&"Oven", &"Oven02":
-			var oven: Line.Oven = line.ovens.get(_selection, line.oven)
-			var cooking := oven.state == Line.Oven.State.COOKING
-			_status(oven.state_title(), Palette.BLOCKED if cooking else Palette.SFG)
-			_readout.text = "Chamber load   %s\nTime remaining   %.1f sim s\nBatches cooked   %d" % [
-				_stock(oven.stock), oven.remaining, oven.batches]
-		&"Coater", &"Coater02":
-			var order := line.order_at(_selection)
-			var run: Dictionary = line.runs.get(order.get("id", ""), {})
-			var input: Line.Storage = line.coater_inputs.get(_selection, line.cooked_input)
-			var output: Line.Storage = run.get("output", line.coated_input if line.erp == null else null)
-			_machine(line.coaters.get(_selection, line.coater), "Staging Area   %s\nCoated outfeed   %s" % [
-				_stock(input), _stock(output) if output != null else "Empty"])
 		&"PackagingWIP":
 			_status("Cart receiving buffer", Palette.SFG)
 			var order := line.order_at(&"Packer")
@@ -270,7 +248,7 @@ func refresh(line: Line) -> void:
 				line.pack_dock.title() if line.pack_dock != null else "Open"]
 		&"Packer":
 			_machine(line.packer, "Coated infeed   %s\nCurrent box   %.1f / %.1f kg\nBoxes completed   %d" % [
-				_stock(line.coated_input), line.box_progress,
+				_stock(line.pack_wip), line.box_progress,
 				line.box_target if line.box_progress > 0.0 else line.settings[&"box_kg"], line.boxes_completed])
 		&"Palletizer":
 			_status("%d full pallet(s) awaiting pickup" % line.pallets_ready(), Palette.FG)
@@ -298,7 +276,7 @@ func refresh(line: Line) -> void:
 				return
 			var cart := line.find_cart(_selection)
 			if cart != null:
-				_status(cart.state_title(), Palette.SFG if cart.raw else Palette.FG)
+				_status(cart.state_title(), Palette.FG)
 				var owner := line.find_operator(cart.owner)
 				_readout.text = "On tray   %s\nLocation   %s\nAssigned to   %s" % [
 					_stock(cart.stock), Line.Cart.SITE_NAMES[cart.site], owner.title if owner != null else "—"]
@@ -311,8 +289,7 @@ func refresh(line: Line) -> void:
 
 	if _uses_standard:
 		_readout.text += "\n" + line.standard_readout(_selection, line.order_at(_selection))
-	if line.erp != null and (_selection in [&"Hopper", &"Extruder", &"Oven", &"Oven02", &"Coater", &"Coater02", &"Packer"]
-			or line.cell_machines.has(_selection)):
+	if line.erp != null and (_selection == &"Packer" or line.cell_machines.has(_selection)):
 		var order := line.order_at(_selection)
 		_readout.text += "\nOrder %s · SKU %s" % [order.get("id", "—"), order.get("code", "—")]
 		if _selection == &"Packer" and not order.is_empty():
@@ -329,16 +306,25 @@ func _definition(id: StringName, line: Line) -> Array:
 		return [Line.ERP.MATERIAL_HANDLER_TITLE, "LOGISTICS  ·  MANUAL PALLET JACK", []]
 	var worker := line.find_operator(id)
 	if worker != null:
-		if String(id).begins_with("Platform"):
-			return [worker.title, "CREW  ·  INGREDIENT DECK", [&"platform_speed", &"pickup_time", &"unload_time"]]
 		return [worker.title, "CREW  ·  FACTORY FLOOR", [&"floor_speed", &"floor_count"]]
 	var cart := line.find_cart(id)
 	if cart != null:
-		var keys := [&"raw_capacity", &"raw_count"] if cart.raw else [&"cooked_capacity", &"cooked_count"]
+		var keys := [&"cooked_capacity", &"cooked_count"]
 		if cart.coated:
 			keys = [&"coated_cart_capacity", &"coated_cart_count"]
 		return [cart.title(), "LOGISTICS  ·  TRAY CART", keys]
 	return []
+
+
+## A pipe tank's fill and what it holds, for the station that pumps into it.
+func _tank(line: Line, location: String) -> String:
+	var capacity := float(line.erp.catalog.storage_capacity.get(location, {}).get("capacity_kg", 0.0))
+	var text := "%s   %.0f / %.0f kg" % [line.erp.catalog.locations[location], capacity - line.erp.tank_room(location), capacity]
+	for code in line.erp.balances.get(location, {}):
+		var quantity := float(line.erp.balances[location][code])
+		if quantity > 0.05:
+			text += "\n   %s   %.1f kg" % [code, quantity]
+	return text
 
 
 func _machine(machine: Line.Machine, inventories: String) -> void:

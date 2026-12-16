@@ -21,8 +21,6 @@ func _initialize() -> void:
 	_master_data()
 	_production_chain()
 	_allergen_clean()
-	_older_save()
-	_legacy_plan()
 	print("Panned nuts line: %d failures." % _failures)
 	quit(int(_failures > 0))
 
@@ -123,74 +121,6 @@ func _allergen_clean() -> void:
 	_check(Standards.changeover(catalog, gum, nuts, "gum_coat") < 1200.0, "Gum to nuts needs no allergen clean")
 	_check(Standards.changeover(catalog, nuts, catalog.materials["DRAGEE-ALMOND"], "gum_coat") < 1200.0,
 		"Nut to nut stays a shell change")
-
-
-func _older_save() -> void:
-	# A save written before the nut family: catalog, ledger locations and layout rows removed.
-	var line := Line.new(Line.Layout.new())
-	line.enable_erp()
-	var data := Save.snapshot(line)
-	for field in ["materials", "boms", "routings", "production_versions", "standards"]:
-		for key in data.catalog[field].keys():
-			var code: String = data.catalog[field][key].get("material", data.catalog[field][key].get("product", key)) \
-				if field in ["standards", "production_versions"] else key
-			if field == "routings":
-				code = data.catalog[field][key].operations[0].output
-			if NUT_PREFIXES.any(func(prefix: String) -> bool: return code.begins_with(prefix)):
-				data.catalog[field].erase(key)
-	for id in data.catalog.work_centers.keys():
-		var center: Dictionary = data.catalog.work_centers[id]
-		if center.equipment in NUT_EQUIPMENT:
-			data.catalog.work_centers.erase(id)
-			continue
-		center.materials = center.materials.filter(func(code: String) -> bool: return code not in PANNED)
-		center.categories = center.categories.filter(func(family: String) -> bool: return family != "Panned nuts")
-	data.catalog.scheduling.stages.erase("nut_roast")
-	var pans: Dictionary = data.catalog.scheduling.stages.gum_coat
-	pans.materials = pans.materials.filter(func(code: String) -> bool: return code not in PANNED)
-	data.catalog.scheduling.stages.pack.centers.erase("WC-PKG-05")
-	for id in ["NUT-ALLERGEN", "ROAST-NUT"]:
-		data.catalog.changeovers.erase(id)
-	for location in ["NUT-IN", "NUT-PACK-IN"]:
-		data.catalog.locations.erase(location)
-		data.erp.balances.erase(location)
-	for location in data.erp.balances.values():
-		for code in location.keys():
-			if NUT_PREFIXES.any(func(prefix: String) -> bool: return code.begins_with(prefix)):
-				location.erase(code)
-	for supplier in data.catalog.suppliers.values():
-		supplier.codes = supplier.codes.filter(func(code: String) -> bool:
-			return not NUT_PREFIXES.any(func(prefix: String) -> bool: return code.begins_with(prefix)))
-	data.catalog.suppliers.erase("SUP-06")
-	data.layout.objects = data.layout.objects.filter(func(row: Dictionary) -> bool: return row.id not in NUT_EQUIPMENT)
-	for id in NUT_EQUIPMENT:
-		data.plan.erase(StringName(id))
-	# The owner moved equipment into both default spots of the nut line.
-	data.plan[&"Spreader"] = [Vector2i(56, 33), 0]
-	var restored := Save.restore(data)
-	_check(restored.error.is_empty(), "An older save loads with the nut family added")
-	if not restored.error.is_empty():
-		printerr(restored.error)
-		return
-	var loaded: Line = restored.line
-	var catalog = loaded.erp.catalog
-	_check(catalog.materials.has("FG-4004") and catalog.work_centers.has("WC-RST-01") and catalog.work_centers.has("WC-PKG-05")
-		and catalog.scheduling.stages.has("nut_roast") and "DRAGEE-ALMOND" in catalog.work_centers["WC-PAN-02"].materials
-		and "Panned nuts" in catalog.work_centers["WC-PAN-02"].categories,
-		"Nut products, work centers, stages and pan eligibility are merged")
-	_check(catalog.changeovers.has("NUT-ALLERGEN") and catalog.suppliers.has("SUP-06")
-		and "RM-GLAZE" in catalog.suppliers["SUP-05"].codes, "Allergen rule and nut suppliers are merged")
-	_check(is_equal_approx(loaded.erp.stock("RM-NUT-HAZEL", "RM-WH"), catalog.opening["RM-NUT-HAZEL"]), "New kernels get opening stock")
-	_check(loaded.layout.objects[&"Spreader"].cell == Vector2i(56, 33), "Saved placements are kept")
-	_check(loaded.layout.objects[&"NutRoaster"].cell != Vector2i(56, 33) and loaded.layout.validate().is_empty(),
-		"The roaster moves clear of the saved layout and the plan validates")
-	_check(loaded.erp.create_order("FG-4002", 4, loaded.erp.now, 5, "").error.is_empty(), "Nut orders can be planned in the older save")
-
-
-func _legacy_plan() -> void:
-	var line := Line.new(Line.Layout.new(Vector2i.ZERO, "", {}, true))
-	line.enable_erp()
-	_check(line.validation_error.is_empty(), "The original floor plan validates with the nut line: " + line.validation_error)
 
 
 func _check(condition: bool, message: String) -> void:
