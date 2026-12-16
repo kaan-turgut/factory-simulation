@@ -31,6 +31,7 @@ func _run() -> void:
 	if args.size() >= 2 and args[1] == "run":
 		var api = AgentAPI.new(factory.line)
 		api.live = false  # advance directly instead of waiting for the game's frames
+		api.clock_locked = false  # attaching to the game's line locks the clock, which refuses `advance`
 		factory.line.erp.supply_risk.enabled = false
 		factory.line.set_playing(true)
 		factory.line.multiplier = 1
@@ -79,6 +80,7 @@ func _run() -> void:
 			_pose(cam, p[0], p[1], p[2], p[3])
 		for i in 12:
 			await process_frame
+		RenderingServer.force_draw()  # a covered window stops drawing and would save an old frame
 		var image := root.get_texture().get_image()
 		image.save_png(out.path_join(key + ".png"))
 		print("saved ", key)
