@@ -11,7 +11,6 @@ signal placement_requested
 signal setting_requested(key: StringName, value: float)
 signal dispatch_requested(all_stock: bool)
 
-const RATE_FACTOR := &"operating_rate_factor"
 const STANDARD_SETTINGS := [&"packing_rate"]
 const STATIONS := {
 	&"BatterMixer": ["Batter Mixer 01", "01  ·  BATCH MIXER  ·  HOLDING TANK", []],
@@ -142,8 +141,6 @@ func select(id: StringName, line: Line) -> void:
 		row.queue_free()
 	_controls.clear()
 	_uses_standard = line.erp != null and line.operating_factors.has(id)
-	if _uses_standard:
-		_add_setting(RATE_FACTOR, line.operating_factors[id] * 100, ["Operating Rate Factor (%)", 50.0, 120.0, 1.0])
 	for key: StringName in data[2]:
 		if (_uses_standard and key in STANDARD_SETTINGS) or (line.erp != null and key in [&"box_kg", &"pallet_boxes"]):
 			continue
@@ -358,8 +355,8 @@ func _stock(stock: Line.Storage) -> String:
 	return "%.1f / %.1f kg" % [stock.quantity, stock.capacity]
 
 
-func _add_setting(key: StringName, value: float, custom: Array = []) -> void:
-	var spec: Array = Line.Settings.SPECS[key] if custom.is_empty() else custom
+func _add_setting(key: StringName, value: float) -> void:
+	var spec: Array = Line.Settings.SPECS[key]
 	var row := VBoxContainer.new()
 	row.add_theme_constant_override("separation", 1)
 	_settings.add_child(row)

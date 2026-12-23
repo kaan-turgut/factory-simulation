@@ -1,0 +1,9 @@
+{
+  "note": "Late supplier deliveries. probability is the chance (0 to 1) that a purchase order arrives late. Lateness is random around lateness_mean with spread lateness_sd, both in lead times: 1 means one extra lead time. The supplier announces the delay after a random share of the lead time, at most reveal_max. The same seed repeats the same delays; each new saved instance draws its own seed.",
+  "enabled": true,
+  "probability": 0.25,
+  "lateness_mean": 1.0,
+  "lateness_sd": 1.0,
+  "reveal_max": 0.8,
+  "seed": 1
+}

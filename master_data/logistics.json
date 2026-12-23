@@ -1,0 +1,39 @@
+{
+  "note": "How fast people, carts and vehicles work. Speeds are metres per second, times are seconds, weights are kg. Slowdown is the share of walking speed lost per kg moved: 0.008 means a 25 kg sack costs 20 %. The floor crew and forklift speeds and the number of workers and carts are in simulation_defaults.json.",
+  "workers": {
+    "carry_slowdown_per_kg": 0.008,
+    "cart_slowdown_per_kg": 0.003,
+    "empty_cart_kg": 40,
+    "slowest_loaded_pace": 0.55
+  },
+  "carts": {
+    "handling_seconds": 3
+  },
+  "sfg_store": {
+    "note": "Workers move a cart's load tray by tray between the cart and the shelves of the semi-finished store.",
+    "trays_per_cart": 6,
+    "trays_per_trip": 2,
+    "check_seconds": 2,
+    "pick_seconds": 1.4,
+    "place_seconds": 1.4
+  },
+  "material_handler": {
+    "note": "Brings purchased material from the raw warehouse to the machines by pallet jack. A trip tops a machine up to staged_batches batches, or that many lots of cartons_per_lot cartons at a packing line.",
+    "walking_speed": 1.4,
+    "jack_slowdown_per_kg": 0.0008,
+    "empty_jack_kg": 60,
+    "slowest_loaded_pace": 0.6,
+    "unloading_seconds": 2,
+    "staged_batches": 2,
+    "cartons_per_lot": 16
+  },
+  "forklift": {
+    "note": "seconds_per_level is added for each rack level above the floor when a pallet is stored.",
+    "handling_seconds": 2,
+    "seconds_per_level": 1.5
+  },
+  "freight_lift": {
+    "note": "Only used by floor plans with a raised platform.",
+    "speed": 0.7
+  }
+}

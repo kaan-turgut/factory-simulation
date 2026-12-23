@@ -5,19 +5,20 @@ extends RefCounted
 ## from older versions describe machines and stages that no longer exist and are refused.
 
 const Line = preload("res://simulation/production_line.gd")
+const Clock = preload("res://erp/clock.gd")
 ## Legacy single-slot save path, kept so the opening page can still find and import it.
 const PATH := "user://chocolate-works-erp.save"
 const VERSION := 11
 const OUTDATED := "This simulation instance was made with an older version of the factory and can no longer be opened. Delete it from the opening page and start a new one."
 const LINE_FIELDS := ["elapsed_ticks", "multiplier", "layout_file_stamp", "ingredients_taken", "dispatched_kg",
-	"dispatched_pallets", "boxes_completed", "forklift_deliveries", "operating_factors", "resource_last", "scrapped_kg",
+	"dispatched_pallets", "boxes_completed", "forklift_deliveries", "operating_factors", "machine_speed", "speed_update", "fixed_factors", "resource_last", "scrapped_kg",
 	"warehouse_reserved_slot", "box_progress", "box_target", "pack_last_recipe", "_pending_seconds", "_cart_route_owner",
 	"_lift_phase", "_lift_pickup_slot"]
 const ACTOR_FIELDS := ["id", "title", "position", "previous_position", "heading", "state", "task",
 	"destination", "remaining", "cargo_kg", "reserved_kg", "_route"]
 const CART_FIELDS := ["id", "raw", "coated", "site", "home", "position", "previous_position", "heading", "owner", "order_id", "material"]
 const PALLET_FIELDS := ["target_boxes", "boxes", "mass", "id", "sku", "order_id", "tint", "sealed"]
-const CATALOG_FIELDS := ["materials", "boms", "suppliers", "routings", "work_centers", "production_versions", "locations", "scheduling", "standards", "changeovers", "planning_examples", "storage_capacity"]
+const CATALOG_FIELDS := ["materials", "boms", "suppliers", "routings", "work_centers", "production_versions", "locations", "scheduling", "standards", "changeovers", "planning_examples", "storage_capacity", "logistics"]
 const MACHINE_FIELDS := ["configured_rate", "actual_rate", "state", "total_output"]
 const STOCK_FIELDS := ["capacity", "quantity"]
 const ERP_FIELDS := ["balances", "orders", "purchases", "demands", "reservations", "movements",
@@ -66,7 +67,7 @@ static func snapshot(line: Line) -> Dictionary:
 		var job := line.floor_assignments[owner]
 		jobs[owner] = [job.kind, job.cart.id, job.site, job.point, job.title, job.run, job.material, job.amount, job.duration]
 	var data := {
-		"version": VERSION, "size": line.layout.grid.size, "plan": plan, "settings": line.settings,
+		"version": VERSION, "start_hour": Clock.start_hour, "size": line.layout.grid.size, "plan": plan, "settings": line.settings,
 		"layout": line.layout.snapshot(), "execution": _execution(line), "line": _fields(line, LINE_FIELDS),
 		"pack_wip": _fields(line.pack_wip, STOCK_FIELDS), "packer": _fields(line.packer, MACHINE_FIELDS),
 		"floor": line.floor_crew.map(func(actor): return _fields(actor, ACTOR_FIELDS)),
@@ -146,6 +147,7 @@ static func restore(data: Dictionary) -> Dictionary:
 	if not error.is_empty():
 		return {"error": error}
 	line.set_playing(false)
+	Clock.start_hour = float(data.get("start_hour", Clock.DEFAULT_START_HOUR))
 	return {"error": "", "line": line, "refitted": false}
 
 

@@ -71,8 +71,9 @@ func _ready() -> void:
 	if erp_enabled:
 		line.enable_erp()
 		if not _instance_id.is_empty() and opening_new:
-			# Each new instance gets its own supplier luck; unsaved runs and tests keep the fixed seed.
+			# Each new instance gets its own supplier and machine luck; unsaved runs and tests keep the fixed seeds.
 			line.erp.supply_risk.seed = randi()
+			line.machine_speed.seed = randi()
 		if not _instance_id.is_empty() and not opening_new:
 			var saved := Instances.load_line(_instance_id)
 			if saved.error.is_empty():
@@ -602,12 +603,6 @@ func _set_speed(value: int) -> void:
 
 
 func _set_setting(key: StringName, value: float) -> void:
-	if key == &"operating_rate_factor":
-		var equipment: StringName = hud.inspector._selection
-		if line.set_operating_factor(equipment, value):
-			hud.inspector.sync_setting(key, line.operating_factors[equipment] * 100)
-			_refresh()
-		return
 	var accepted := line.set_setting(key, value)
 	hud.inspector.sync_setting(key, line.settings[key])
 	var message := ""

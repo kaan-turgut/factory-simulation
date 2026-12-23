@@ -6,6 +6,8 @@ const Clock = preload("res://erp/clock.gd")
 const Catalog = preload("res://erp/catalog.gd")
 const Operator = preload("res://simulation/operator.gd")
 const Storage = preload("res://simulation/storage.gd")
+const Master = preload("res://erp/master_files.gd")
+const Logistics = preload("res://simulation/logistics.gd")
 const EPS := Storage.MASS_EPSILON
 const RAW_LOCATIONS := ["BATTER-IN", "CREAM-IN", "TEMPER-IN", "PACK-IN-02", "RM-WH", "PACK-IN", "TRANSIT",
 	"GUM-IN", "GUM-PAN-IN", "GUM-PACK-IN", "NUT-IN", "NUT-PACK-IN"]
@@ -15,8 +17,6 @@ const OPEN := ["Created", "Released", "In Progress"]
 const LINE := "LINE-01"
 const MATERIAL_HANDLER_ID := &"SupplyShuttle" # Stable ID in existing saves.
 const MATERIAL_HANDLER_TITLE := "Material handler"
-## Normal unladen walking pace of the material handler; a loaded pallet jack is slower.
-const MATERIAL_HANDLER_SPEED := 1.4
 
 var auto_release := false
 var planning_conversions := {}
@@ -56,8 +56,8 @@ var warning := ""
 ## Late supplier deliveries. Each PO draws, when it is created, whether it will be late, by how much
 ## and when the supplier announces it. Draws come from a generator seeded by `seed` and the PO number,
 ## so a run repeats exactly and what-if branches see the same supplier behaviour for the same PO.
-var supply_risk := {"enabled": true, "probability": 0.25, "lateness_mean": 1.0, "lateness_sd": 1.0,
-	"reveal_max": 0.8, "seed": 1}
+## The starting values come from supply_risk.json.
+var supply_risk := {}
 
 
 func _init() -> void:
@@ -65,6 +65,11 @@ func _init() -> void:
 		balances[location] = {}
 	if not catalog.error.is_empty():
 		return
+	var risk := load_supply_risk()
+	if not risk.error.is_empty():
+		catalog.error = risk.error
+		return
+	supply_risk = risk.data
 	for center in catalog.work_centers.values():
 		if center.equipment == "Packer":
 			pack_setup_seconds = center.technical.setup_seconds
@@ -479,13 +484,31 @@ func _draw_delivery_risk(po: Dictionary) -> void:
 		"reveal_at": float(po.created) + notice * float(po.lead), "revealed": false}
 
 
-## Change the late-delivery settings from a partial dictionary. Applies to purchase orders placed afterwards.
-func set_supply_risk(changes: Dictionary) -> String:
-	var next := supply_risk.duplicate()
-	for key in changes:
-		if not next.has(key):
-			return "Unknown supply risk setting %s." % key
-		next[key] = changes[key]
+const SUPPLY_RISK_FIELDS := ["enabled", "probability", "lateness_mean", "lateness_sd", "reveal_max", "seed"]
+
+
+static func load_supply_risk(directory: String = "") -> Dictionary:
+	var result := Master.read("supply_risk", directory)
+	if not result.error.is_empty():
+		return result
+	if not result.data is Dictionary:
+		return {"error": "supply_risk.json: expected named settings."}
+	for key in result.data:
+		if key != "note" and key not in SUPPLY_RISK_FIELDS:
+			return {"error": "supply_risk.json: unknown setting %s." % key}
+	var values := {}
+	for key in SUPPLY_RISK_FIELDS:
+		if not result.data.has(key):
+			return {"error": "supply_risk.json [%s]: required setting." % key}
+		values[key] = result.data[key]
+	var problem := _supply_risk_problem(values)
+	if not problem.is_empty():
+		return {"error": "supply_risk.json: " + problem}
+	values.seed = int(values.seed)
+	return {"error": "", "data": values}
+
+
+static func _supply_risk_problem(next: Dictionary) -> String:
 	if not next.enabled is bool:
 		return "enabled must be true or false."
 	for key in ["probability", "lateness_mean", "lateness_sd", "reveal_max", "seed"]:
@@ -494,6 +517,19 @@ func set_supply_risk(changes: Dictionary) -> String:
 	if float(next.probability) < 0.0 or float(next.probability) > 1.0 or float(next.reveal_max) < 0.0 \
 			or float(next.reveal_max) > 1.0 or float(next.lateness_sd) < 0.0:
 		return "probability and reveal_max must be within 0-1 and lateness_sd nonnegative."
+	return ""
+
+
+## Change the late-delivery settings from a partial dictionary. Applies to purchase orders placed afterwards.
+func set_supply_risk(changes: Dictionary) -> String:
+	var next := supply_risk.duplicate()
+	for key in changes:
+		if not next.has(key):
+			return "Unknown supply risk setting %s." % key
+		next[key] = changes[key]
+	var problem := _supply_risk_problem(next)
+	if not problem.is_empty():
+		return problem
 	next.seed = int(next.seed)
 	supply_risk = next
 	changed()
@@ -716,10 +752,11 @@ func initialize_supply(layout) -> void:
 
 
 func supply_tick(layout, seconds: float, running: Array) -> void:
+	var rules: Dictionary = catalog.logistics.material_handler
 	var pace := 1.0
 	if material_handler.state == Operator.State.MOVING_PALLET_JACK and int(shipment.get("phase", -1)) >= 1:
-		pace = Operator.jack_pace(_shipment_kg())
-	material_handler.advance(seconds, MATERIAL_HANDLER_SPEED * pace)
+		pace = Logistics.jack_pace(catalog.logistics, _shipment_kg())
+	material_handler.advance(seconds, rules.walking_speed * pace, catalog.logistics.freight_lift.speed)
 	if not material_handler.finished():
 		return
 	if shipment.is_empty():
@@ -769,7 +806,7 @@ func supply_tick(layout, seconds: float, running: Array) -> void:
 		material_handler.travel(path, Operator.State.MOVING_PALLET_JACK, "Deliver supplies", catalog.locations[shipment.target])
 	elif shipment.phase == 1:
 		shipment.phase = 2
-		material_handler.work(2.0, Operator.State.UNLOADING)
+		material_handler.work(rules.unloading_seconds, Operator.State.UNLOADING)
 	else:
 		for code in shipment.items:
 			var reason := String(shipment.get("reason", "Supplies delivered to station"))
@@ -812,12 +849,13 @@ func _release_manual_shipment() -> void:
 		reservations[code] = maxf(0.0, float(reservations[code]) - float(shipment.items[code]))
 
 
-## What the material handler should bring next for a running order: about two batches of a batch
-## cell's ingredients, 32 cartons of packaging, or Packaging 01's supplies at PACK-IN.
+## What the material handler should bring next for a running order: a few batches of a batch cell's
+## ingredients or lots of packaging (`staged_batches` in logistics.json). Restocks below one.
 func _supply_request(order: Dictionary) -> Dictionary:
 	var location: String = order.route.operations[0].get("supply_location", "")
 	if location.is_empty() or not order.has("standard"):
 		return {}
+	var rules: Dictionary = catalog.logistics.material_handler
 	var items := {}
 	var per_box: Dictionary = order.recipe.get("packaging_per_box", {})
 	for code in order.remaining:
@@ -825,8 +863,8 @@ func _supply_request(order: Dictionary) -> Dictionary:
 			continue
 		var on_hand := stock(code, location)
 		var per_batch: float = order.standard.batch_kg * order.standard.yield_factor * order.recipe.mass_inputs[code] \
-			if order.standard.model == "batch" else 16.0 * float(per_box.get(code, 1))
-		var required := minf(order.remaining[code], 2.0 * per_batch)
+			if order.standard.model == "batch" else rules.cartons_per_lot * float(per_box.get(code, 1))
+		var required := minf(order.remaining[code], rules.staged_batches * per_batch)
 		if on_hand + EPS >= minf(required, per_batch):
 			continue
 		var amount := minf(stock(code, "RM-WH"), required - on_hand)
@@ -835,6 +873,6 @@ func _supply_request(order: Dictionary) -> Dictionary:
 	return {} if items.is_empty() else {"source": "RM-WH", "target": location, "items": items, "order": order.id}
 
 
-## Wall-clock date of a simulation time: "D1 08:00:00" (runs start on day 1 at 08:00; see clock.gd).
+## Wall-clock date of a simulation time: "D1 08:00:00" (see clock.gd).
 static func date(seconds: float) -> String:
 	return Clock.text(seconds)

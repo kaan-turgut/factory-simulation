@@ -138,7 +138,7 @@ func _tray_handling() -> void:
 	cart.position = line.layout.port(&"SFGWarehouse", &"stock_dock")
 	var full := cart.stock.capacity
 	var empty := line.sfg_handling_seconds(cart, 0.0)
-	var part := line.sfg_handling_seconds(cart, full / Line.SFG_TRAYS_PER_CART)
+	var part := line.sfg_handling_seconds(cart, full / line.erp.catalog.logistics.sfg_store.trays_per_cart)
 	var whole := line.sfg_handling_seconds(cart, full)
 	_check(empty < part and part < whole, "Handling time grows with the trays moved (%.1f / %.1f / %.1f s)" % [empty, part, whole])
 	_check(whole > 20.0 and whole < 90.0, "A full cart takes a realistic time at the dock (%.1f s)" % whole)
@@ -155,7 +155,7 @@ func _tray_handling() -> void:
 		for step: Array in steps:
 			if step[0] == "pick":
 				trays += int(step[4])
-		_check(trays == Line.SFG_TRAYS_PER_CART, "Every tray of a full cart is carried once")
+		_check(trays == line.erp.catalog.logistics.sfg_store.trays_per_cart, "Every tray of a full cart is carried once")
 	# Mid-job pose, from the line's own job bookkeeping.
 	var worker: Line.Operator = line.floor_crew[0]
 	var job := Line.FloorJob.new(Line.JobKind.SFG_UNLOAD, cart, cart.site, cart.position, "Receive")

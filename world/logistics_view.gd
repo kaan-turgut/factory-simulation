@@ -27,6 +27,8 @@ const MAX_STRIDE_RATE := 2.2
 ## Centre of a carried sack in the worker's frame, and its size. The sack rides on the spine bone.
 const CARRY_ANCHOR := Vector3(0, 1.27, 0.33)
 const CARRIED_SACK_SCALE := 0.55
+## Trays or containers drawn in a worker's hands; more per trip (logistics.json) still move.
+const CARRIED_SHOWN := 2
 ## Wafer trays carried at the SFG store: held in front of the chest, stacked one on the other.
 const TRAY_ANCHOR := Vector3(0, 1.08, 0.36)
 const TRAY_SIZE := Vector3(0.42, 0.1, 0.56)
@@ -388,7 +390,7 @@ func _show_trays(model: CrewModel, count: int, line: Line, worker: Operator) -> 
 func _carried(model: CrewModel, kind: String) -> Array:
 	if not model.carried.has(kind):
 		var items: Array[Node3D] = []
-		for index in Line.SFG_TRAYS_PER_TRIP:
+		for index in CARRIED_SHOWN:
 			var item := Semi.slot(model.hand, Vector3.ZERO, kind, _stock)
 			item.basis = model.hold.basis if kind == "cream" else model.hold.basis * Basis(Vector3.UP, PI * 0.5)
 			item.hide()
@@ -442,7 +444,7 @@ func _build_worker(id: StringName, platform: bool, handler: bool = false) -> voi
 	model.sack.hide()
 	# Wafer trays for the SFG store: a stainless tray with a stack of sheets, two high at most.
 	var hold := rest.affine_inverse() * Transform3D(Basis(), TRAY_ANCHOR)
-	for index in Line.SFG_TRAYS_PER_TRIP:
+	for index in CARRIED_SHOWN:
 		var tray := Node3D.new()
 		attachment.add_child(tray)
 		tray.transform = Transform3D(hold.basis, hold.origin + hold.basis * Vector3(0, index * TRAY_PITCH, 0))

@@ -184,7 +184,7 @@ func _cmd_describe(_args: Dictionary) -> Dictionary:
 		listed = COMMANDS.duplicate()
 		for command in CLOCK_COMMANDS:
 			listed.erase(command)
-	return {"commands": listed, "units": "Time in simulated seconds from the simulation start, which is 08:00 on day 1 (every reply's `time_of_day` gives the wall-clock time, e.g. D1 08:00:00). FG quantities in boxes, others in kg or each.",
+	return {"commands": listed, "units": "Time in simulated seconds from the simulation start, which is %s on day 1 (every reply's `time_of_day` gives the wall-clock time, e.g. D1 10:30:00). FG quantities in boxes, others in kg or each." % Clock.time_text(0.0, false),
 		"scenario": scenario.get("name", "default"), "clock": _clock_info()}
 
 
@@ -234,6 +234,10 @@ func load_scenario_data(data: Dictionary) -> Dictionary:
 		var message := line.erp.set_supply_risk(data.supply_risk)
 		if not message.is_empty():
 			problems.append("supply_risk: " + message)
+	if data.get("machine_speed") is Dictionary:
+		var message := line.set_machine_speed(data.machine_speed)
+		if not message.is_empty():
+			problems.append("machine_speed " + message)
 	var planning: Dictionary = data.get("planning", {})
 	for code in planning:
 		var message: String = line.erp.catalog.set_planning(String(code), planning[code])

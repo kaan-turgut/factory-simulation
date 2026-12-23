@@ -1,17 +1,20 @@
 extends RefCounted
 ## Time of day for the simulation clock. Simulated seconds still count from the start of the run
 ## (saves, scenarios, the agent API and every order time use them); a run always starts on day 1
-## at START_HOUR, so simulated second t is START_HOUR + t on the wall clock and days turn over at
+## at `start_hour`, so simulated second t is start_hour + t on the wall clock and days turn over at
 ## midnight. Day 1 is therefore shorter than a full day.
 
-const START_HOUR := 8.0
+## Start hour of saves made before it was stored with them.
+const DEFAULT_START_HOUR := 8.0
 const DAY := 86400.0
-const OFFSET := START_HOUR * 3600.0
+
+## Hour of day at simulation time 0. New runs take it from simulation_defaults.json; saves keep theirs.
+static var start_hour := DEFAULT_START_HOUR
 
 
 ## Seconds since midnight (0 … 86400) at a simulation time.
 static func of_day(seconds: float) -> float:
-	return fposmod(seconds + OFFSET, DAY)
+	return fposmod(seconds + start_hour * 3600.0, DAY)
 
 
 ## Hour of day (0 … 24) at a simulation time.
@@ -21,17 +24,17 @@ static func hour(seconds: float) -> float:
 
 ## Day number, 1 for the day the run starts.
 static func day(seconds: float) -> int:
-	return 1 + floori((seconds + OFFSET) / DAY)
+	return 1 + floori((seconds + start_hour * 3600.0) / DAY)
 
 
 ## Simulation time of the midnight that starts the day containing `seconds` (negative on day 1).
 static func midnight(seconds: float) -> float:
-	return (day(seconds) - 1) * DAY - OFFSET
+	return (day(seconds) - 1) * DAY - start_hour * 3600.0
 
 
 ## Simulation time of midnight at the start of day `number`.
 static func day_start(number: int) -> float:
-	return (number - 1) * DAY - OFFSET
+	return (number - 1) * DAY - start_hour * 3600.0
 
 
 ## "08:00:00", or "08:00" without seconds.

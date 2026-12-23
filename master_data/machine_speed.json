@@ -1,0 +1,11 @@
+{
+  "note": "Random machine speed. Each machine starts near normal_percent of its standard rate and gets a new speed every update_hours of simulated time. new speed = normal + carry_over x (old speed - normal) + luck. Luck is a random number around 0 with spread luck_sd, in percentage points. carry_over is how much of a good or bad spell is left at the next update: 0 forgets it, 1 never recovers. Speeds stay between lowest_percent and highest_percent. The same seed repeats the same speeds; each new saved instance draws its own seed.",
+  "enabled": true,
+  "update_hours": 8,
+  "normal_percent": 100,
+  "carry_over": 0.7,
+  "luck_sd": 5,
+  "lowest_percent": 50,
+  "highest_percent": 120,
+  "seed": 1
+}

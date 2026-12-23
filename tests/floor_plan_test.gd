@@ -170,8 +170,9 @@ func _rack_levels() -> void:
 	var line := Line.new()
 	line.enable_erp()
 	_check(line.warehouse.size() == 96 and line.warehouse.find(null) == 0, "A new line fills the floor level first")
-	_check(is_equal_approx(line.storage_handling_seconds(0), Line.LIFT_HANDLING_SECONDS)
-		and is_equal_approx(line.storage_handling_seconds(95), Line.LIFT_HANDLING_SECONDS + 3.0 * Line.LIFT_LEVEL_SECONDS), "Each level adds mast time to storing a pallet")
+	var forks: Dictionary = line.erp.catalog.logistics.forklift
+	_check(is_equal_approx(line.storage_handling_seconds(0), forks.handling_seconds)
+		and is_equal_approx(line.storage_handling_seconds(95), forks.handling_seconds + 3.0 * forks.seconds_per_level), "Each level adds mast time to storing a pallet")
 	var original := Layout.new(Vector2i.ZERO, "", {}, true)
 	_check(original.warehouse_slot_count() == 96 and original.validate().is_empty(), "The original plan has the four-level racks too")
 
@@ -198,9 +199,9 @@ func _freight_lift() -> void:
 	handler.travel(plan.supply_route(plan.freight_lift_base(), stage), Line.Operator.State.MOVING_PALLET_JACK, "Lift", "Deck")
 	var seconds := 0.0
 	while not handler.finished() and seconds < 60.0:
-		handler.advance(0.25, 2.4)
+		handler.advance(0.25, 2.4, 0.7)
 		seconds += 0.25
-	_check(handler.position.is_equal_approx(stage) and seconds > plan.freight_lift_top().y / Line.Operator.LIFT_SPEED - 0.5,
+	_check(handler.position.is_equal_approx(stage) and seconds > plan.freight_lift_top().y / 0.7 - 0.5,
 		"The cage rises at lift speed (%.1f s for %.1f m)" % [seconds, stage.y])
 	var original := Layout.new(Vector2i.ZERO, "", {}, true)
 	_check(not original.has_freight_lift(), "The original plan has no freight lift")

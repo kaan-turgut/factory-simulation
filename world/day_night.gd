@@ -2,7 +2,7 @@ extends RefCounted
 ## Day-night cycle driven by the simulation clock (the line's elapsed simulated seconds),
 ## never by real time, so it pauses with the simulation and keeps up at 60×.
 ##
-## Simulation time 0 is 08:00 on day 1 (erp/clock.gd, START_HOUR). Sunrise is about 05:15,
+## Simulation time 0 is `start_hour` on day 1 (simulation_defaults.json, 08:00 as shipped). Sunrise is about 05:15,
 ## sunset about 19:45. Everything is tuned in KEYS below: one row per hour, linearly blended
 ## and wrapping round midnight. Between sunrise and sunset the directional light follows a sun
 ## arc; at night the same light becomes a dim, shadowless moon. The `night` column (0 day …
@@ -18,8 +18,6 @@ const Hall = preload("res://world/hall_models.gd")
 const Grounds = preload("res://world/grounds_models.gd")
 
 const Clock = preload("res://erp/clock.gd")
-## Time of day at simulation time 0.
-const START_HOUR := Clock.START_HOUR
 ## Retune only after the clock has moved this many simulated seconds.
 const UPDATE_SECONDS := 60.0
 

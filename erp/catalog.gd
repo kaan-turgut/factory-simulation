@@ -4,6 +4,7 @@ extends RefCounted
 const Standards = preload("res://erp/production_standards.gd")
 const Scheduling = preload("res://erp/scheduling.gd")
 const Master = preload("res://erp/master_files.gd")
+const Logistics = preload("res://simulation/logistics.gd")
 ## MRP lot-sizing procedures. Finished goods stay lot-for-lot because each order is linked to one demand.
 const LOT_PROCEDURES := {"EX": "Lot-for-lot", "FX": "Fixed lot", "PB": "Period lot"}
 ## Where external materials live. Only "rack" uses raw-material warehouse pallet positions;
@@ -49,6 +50,8 @@ var changeovers := {}
 var planning_examples := {}
 ## Physical capacity per storage location, from storage_capacity.json. RM-WH counts pallet positions.
 var storage_capacity := {}
+## Work and travel rules for people, carts and vehicles, from logistics.json.
+var logistics := {}
 var error := ""
 
 
@@ -116,6 +119,10 @@ func _load(directory: String) -> String:
 	if not result.data is Dictionary:
 		return "scheduling.json: expected an object."
 	scheduling = result.data
+	result = Logistics.load_values(directory)
+	if not result.error.is_empty():
+		return result.error
+	logistics = result.data
 	var problem := _validate()
 	if problem.is_empty():
 		var used := 0
@@ -288,6 +295,8 @@ func _validate_scheduling() -> String:
 	var buffer: Variant = scheduling.get("process_time_buffer", 0.0)
 	if not Master.number(buffer) or float(buffer) < 0.0 or float(buffer) > 2.0:
 		return "scheduling.json: process_time_buffer must be a number from 0 to 2."
+	if not Master.number(scheduling.get("reschedule_tolerance_seconds", 0.0)):
+		return "scheduling.json: reschedule_tolerance_seconds must be a nonnegative number."
 	for stage in scheduling.stages:
 		if not PARAMETERS.has(stage):
 			return "scheduling.json: unknown stage " + str(stage)

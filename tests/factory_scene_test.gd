@@ -80,15 +80,19 @@ func _run() -> void:
 
 	_click_label("05  PACKAGING")
 	await process_frame
-	var factor_field := inspector.find_child("operating_rate_factor", true, false) as SpinBox
-	_check(factor_field != null, "The packer shows its operating rate factor")
-	if factor_field != null:
-		var slider := factor_field.get_parent().get_child(0) as HSlider
+	_check(inspector.find_child("operating_rate_factor", true, false) == null, "The operating rate factor is not in the interface")
+	_factory._select(line.floor_crew[0].id)
+	await process_frame
+	var normal: float = line.settings[&"floor_speed"]
+	var speed_field := inspector.find_child("floor_speed", true, false) as SpinBox
+	_check(speed_field != null, "A floor worker shows the crew speed")
+	if speed_field != null:
+		var slider := speed_field.get_parent().get_child(0) as HSlider
 		var slider_rect := slider.get_global_rect()
 		_click(slider_rect.position + Vector2(slider_rect.size.x * 0.9, slider_rect.size.y / 2.0))
-		_check(line.operating_factors[&"Packer"] > 1.0, "Slider adjusts the selected machine")
-		await _edit_setting(&"operating_rate_factor", "100")
-		_check(is_equal_approx(line.operating_factors[&"Packer"], 1.0), "Numeric rate factor edit")
+		_check(line.settings[&"floor_speed"] > normal, "Slider adjusts the crew speed")
+		await _edit_setting(&"floor_speed", str(normal))
+		_check(is_equal_approx(line.settings[&"floor_speed"], normal), "Numeric crew speed edit")
 	_key(KEY_ESCAPE)
 	await create_timer(0.45).timeout
 

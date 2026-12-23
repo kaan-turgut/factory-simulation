@@ -4,6 +4,7 @@ extends SceneTree
 
 const Line = preload("res://simulation/production_line.gd")
 const Operator = Line.Operator
+const Logistics = Line.Logistics
 const API = preload("res://agent/agent_api.gd")
 const Save = preload("res://erp/save_game.gd")
 const STEP := Line.STEP_SECONDS
@@ -21,13 +22,14 @@ func _initialize() -> void:
 
 
 func _pace_functions() -> void:
-	_check(is_equal_approx(Operator.carry_pace(0.0), 1.0), "No load, no slowdown")
-	_check(is_equal_approx(Operator.carry_pace(25.0), 0.8), "A 25 kg sack in both arms costs 20% of the pace")
-	_check(Operator.cart_pace(0.0) < 1.0, "Even an empty cart is slower than walking")
-	_check(Operator.cart_pace(0.0) > Operator.cart_pace(65.0), "A loaded cart is slower than an empty one")
-	_check(Operator.cart_pace(1000.0) >= Operator.MIN_LOADED_PACE, "The slowdown has a floor")
-	_check(Operator.jack_pace(500.0) < Operator.jack_pace(0.0), "A loaded pallet jack is slower than an empty one")
-	_check(Operator.jack_pace(5000.0) >= Operator.MIN_JACK_PACE, "The pallet jack slowdown has a floor")
+	var rules: Dictionary = Logistics.load_values().data
+	_check(is_equal_approx(Logistics.carry_pace(rules, 0.0), 1.0), "No load, no slowdown")
+	_check(is_equal_approx(Logistics.carry_pace(rules, 25.0), 0.8), "A 25 kg sack in both arms costs 20% of the pace")
+	_check(Logistics.cart_pace(rules, 0.0) < 1.0, "Even an empty cart is slower than walking")
+	_check(Logistics.cart_pace(rules, 0.0) > Logistics.cart_pace(rules, 65.0), "A loaded cart is slower than an empty one")
+	_check(Logistics.cart_pace(rules, 1000.0) >= rules.workers.slowest_loaded_pace, "The slowdown has a floor")
+	_check(Logistics.jack_pace(rules, 500.0) < Logistics.jack_pace(rules, 0.0), "A loaded pallet jack is slower than an empty one")
+	_check(Logistics.jack_pace(rules, 5000.0) >= rules.material_handler.slowest_loaded_pace, "The pallet jack slowdown has a floor")
 
 
 func _defaults() -> void:
@@ -70,7 +72,7 @@ func _speeds_in_a_running_order() -> void:
 					wrong.append("walking %.2f" % speed)
 			elif worker.state == Operator.State.PUSHING and line.floor_assignments.has(worker.id):
 				var load: float = line.floor_assignments[worker.id].cart.stock.quantity
-				var allowed := floor_speed * Operator.cart_pace(load)
+				var allowed := floor_speed * Logistics.cart_pace(book.catalog.logistics, load)
 				if speed > allowed + 1e-3:
 					wrong.append("pushing %.2f > %.2f" % [speed, allowed])
 				if load > 40.0:

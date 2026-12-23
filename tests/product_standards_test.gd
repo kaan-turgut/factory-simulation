@@ -283,7 +283,7 @@ func _expanded_scene() -> void:
 		_check(factory.floor_view.view_of(id) != null and factory.hud.inspector._selection == id,
 			"Select the new machine in the factory " + String(id))
 		var factor = factory.hud.inspector.find_child("operating_rate_factor", true, false)
-		_check(factor != null, "Machine inspector exposes the operating factor")
+		_check(factor == null and not "Rate Factor" in factory.hud.inspector._readout.text, "Machine inspector hides the operating factor")
 	factory.terminal.open(factory.terminal.STANDARDS_PAGE, "FG-2005")
 	_check(factory.terminal._rows.has("FG-2005/WC-PKG-01") and factory.terminal._rows.has("FG-2005/WC-PKG-02"),
 		"Production Standards displays eligible and ineligible packaging resources")

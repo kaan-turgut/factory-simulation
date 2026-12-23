@@ -52,6 +52,16 @@ static func load_values(directory: String = "") -> Dictionary:
 	return {"error": "", "data": values}
 
 
+## Hour of day (0 … 24) at which a new run starts.
+static func start_hour(directory: String = "") -> Dictionary:
+	var result := Master.read("simulation_defaults", directory)
+	if not result.error.is_empty():
+		return result
+	if not result.data is Dictionary or not Master.number(result.data.get("start_hour"), 0.0, 23.99):
+		return {"error": "simulation_defaults.json [start_hour]: expected an hour of day from 0 to 23.99."}
+	return {"error": "", "data": float(result.data.start_hour)}
+
+
 static func defaults() -> Dictionary[StringName, float]:
 	var result := load_values()
 	var values: Dictionary[StringName, float] = {}

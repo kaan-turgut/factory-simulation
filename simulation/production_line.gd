@@ -12,6 +12,9 @@ const Machine = preload("res://simulation/machine.gd")
 const Storage = preload("res://simulation/storage.gd")
 const Layout = preload("res://layout/factory_layout.gd")
 const Settings = preload("res://simulation/factory_settings.gd")
+const Logistics = preload("res://simulation/logistics.gd")
+const MachineSpeed = preload("res://simulation/machine_speed.gd")
+const Clock = preload("res://erp/clock.gd")
 const Operator = preload("res://simulation/operator.gd")
 const Cart = preload("res://simulation/wafer_cart.gd")
 const Pallet = preload("res://simulation/pallet.gd")
@@ -21,15 +24,11 @@ const STEP_SECONDS := 0.25
 const STEP_HOURS := STEP_SECONDS / 3600.0
 const EPSILON := Storage.MASS_EPSILON
 const STEP_EPSILON := 1e-8
-const CART_HANDLING_SECONDS := 3.0
 ## SFG dock handling. The worker checks the cart label, then carries the trays between the cart and
 ## the store's shelves a few at a time: pick, carry, place, walk back. The time follows from the
 ## trays moved and the real walk to the shelf face, so a full cart takes longer than a part load.
-const SFG_TRAYS_PER_CART := 6
-const SFG_TRAYS_PER_TRIP := 2
-const SFG_CHECK_SECONDS := 2.0
-const SFG_PICK_SECONDS := 1.4
-const SFG_PLACE_SECONDS := 1.4
+## Tray counts and times are in logistics.json.
+##
 ## Where the worker stands beside the cart, toward the store, and how far past the store's centre
 ## the shelf face is (pulled in for small stores).
 const SFG_CART_SIDE := 1.0
@@ -38,9 +37,6 @@ const SFG_SHELF_PAST_CENTRE := 1.4
 const SFG_SHELF_MAX_REACH := 7.05
 ## Sideways offsets of successive trips, so trays go to different bays of the shelving.
 const SFG_BAY_OFFSETS: Array[float] = [-0.8, 0.5, -1.9]
-const LIFT_HANDLING_SECONDS := 2.0
-## Extra mast time per rack level above the floor when the forklift stores or retrieves a pallet.
-const LIFT_LEVEL_SECONDS := 1.5
 
 enum JobKind { MOVE_CART, UNLOAD_PACK_WIP, SFG_LOAD, SFG_UNLOAD, CELL_INPUT, CELL_OUTPUT, CELL_BATCH, CELL_PALLET }
 enum LiftPhase { WAIT, TO_PALLET, PICK_UP, TO_STORAGE, DROP_OFF, RETURN }
@@ -74,6 +70,11 @@ var validation_error := ""
 var runs := {}
 var resource_last := {}
 var operating_factors := {}
+## Random speed settings (machine_speed.json), the last update made (-1 before the first step) and the
+## machines whose factor was set by hand, which the random updates leave alone.
+var machine_speed := {}
+var speed_update := -1
+var fixed_factors := {}
 var scrapped_kg := 0.0
 var cell_machines := {}
 var pallet_dock: Cart
@@ -129,6 +130,15 @@ func enable_erp() -> void:
 	validation_error = layout.validate()
 	if not validation_error.is_empty():
 		return
+	var start := Settings.start_hour()
+	validation_error = start.error
+	if not validation_error.is_empty():
+		return
+	var speed := MachineSpeed.load_values()
+	validation_error = speed.error
+	if not validation_error.is_empty():
+		return
+	machine_speed = speed.data
 	erp = ERP.new()
 	validation_error = erp.catalog.error
 	if not validation_error.is_empty():
@@ -144,6 +154,7 @@ func enable_erp() -> void:
 		if id != &"Packer":
 			cell_machines[id] = Machine.new(0)
 		operating_factors[id] = 1.0
+	Clock.start_hour = start.data
 	erp.initialize_supply(layout)
 
 
@@ -229,12 +240,40 @@ func set_setting(key: StringName, requested: float) -> bool:
 	return true
 
 
+## Fixes a machine's factor, which the random updates then leave alone. Backend only: scenarios set
+## it, the interface does not show it.
 func set_operating_factor(equipment: StringName, percent: float) -> bool:
 	if erp == null or not operating_factors.has(equipment) or not is_finite(percent):
 		return false
 	operating_factors[equipment] = clampf(percent / 100.0, 0.5, 1.2)
+	fixed_factors[equipment] = true
 	erp.changed()
 	return true
+
+
+## Change the random speed settings from a partial dictionary. Applies from the next update.
+func set_machine_speed(changes: Dictionary) -> String:
+	var next := machine_speed.duplicate()
+	next.merge(changes, true)
+	var message := MachineSpeed.problem(next)
+	if message.is_empty():
+		next.seed = int(next.seed)
+		machine_speed = next
+	return message
+
+
+## Draws new machine speeds at the start of the run and then every `update_hours`.
+func _update_machine_speeds() -> void:
+	if not machine_speed.enabled:
+		return
+	var update := floori(elapsed_seconds() / (float(machine_speed.update_hours) * 3600.0))
+	if update == speed_update:
+		return
+	speed_update = update
+	for id: StringName in operating_factors:
+		if not fixed_factors.has(id):
+			operating_factors[id] = MachineSpeed.next_factor(machine_speed, id, update, operating_factors[id])
+	erp.changed()
 
 
 func _resize_carts(coated: bool, capacity: float) -> bool:
@@ -385,6 +424,7 @@ func advance(real_seconds: float) -> void:
 
 
 func _step() -> void:
+	_update_machine_speeds()
 	erp.clock(elapsed_seconds() + STEP_SECONDS)
 	_retire_routes()
 	if elapsed_ticks % 4 == 3:
@@ -633,8 +673,8 @@ func standard_readout(equipment: StringName, order: Dictionary) -> String:
 		else "%.1f s cycle" % (standard.cycle_seconds / factor)
 	if equivalent > 0 and standard.unit != "kg/h":
 		actual *= standard.rate / equivalent
-	return "Standard Rate   %s\nOperating Rate Factor   %.0f%% · Effective   %s\nActual average   %.1f %s" % [
-		erp.catalog.Standards.caption(standard), factor * 100, rate_text, actual, standard.get("unit", "kg/h")]
+	return "Standard Rate   %s\nEffective Rate   %s\nActual average   %.1f %s" % [
+		erp.catalog.Standards.caption(standard), rate_text, actual, standard.get("unit", "kg/h")]
 
 
 func work_center_status(equipment: StringName) -> String:
@@ -755,7 +795,7 @@ func _advance_floor() -> void:
 	for worker in floor_crew:
 		var pace := 1.0
 		if worker.state == Operator.State.PUSHING and floor_assignments.has(worker.id):
-			pace = Operator.cart_pace(floor_assignments[worker.id].cart.stock.quantity)
+			pace = Logistics.cart_pace(erp.catalog.logistics, floor_assignments[worker.id].cart.stock.quantity)
 		worker.advance(STEP_SECONDS, settings[&"floor_speed"] * pace)
 		if not floor_assignments.has(worker.id):
 			continue
@@ -852,7 +892,7 @@ func _continue_job(worker: Operator, job: FloorJob) -> void:
 			cart.site = Cart.Site.TRANSIT
 			worker.travel(path, Operator.State.PUSHING, job.title, _job_destination(job.site))
 		elif job.kind in [JobKind.CELL_INPUT, JobKind.CELL_OUTPUT, JobKind.CELL_BATCH, JobKind.CELL_PALLET]:
-			var duration := CART_HANDLING_SECONDS
+			var duration: float = erp.catalog.logistics.carts.handling_seconds
 			if _run.cell.standard.model == "batch":
 				duration = _run.cell.standard.loading_seconds if job.kind == JobKind.CELL_BATCH else _run.cell.standard.unloading_seconds
 			worker.work(duration, Operator.State.LOADING if job.kind == JobKind.CELL_BATCH else Operator.State.UNLOADING)
@@ -861,7 +901,7 @@ func _continue_job(worker: Operator, job: FloorJob) -> void:
 			job.duration = sfg_handling_seconds(cart, job.amount)
 			worker.work(job.duration, Operator.State.LOADING if job.kind == JobKind.SFG_LOAD else Operator.State.UNLOADING)
 		else:
-			worker.work(CART_HANDLING_SECONDS, Operator.State.UNLOADING)
+			worker.work(erp.catalog.logistics.carts.handling_seconds, Operator.State.UNLOADING)
 		return
 	match job.kind:
 		JobKind.MOVE_CART:
@@ -909,7 +949,7 @@ func _sfg_issue_amount(cart: Cart) -> float:
 func sfg_trays(cart: Cart, kilograms: float) -> int:
 	if kilograms <= EPSILON or cart.stock.capacity <= EPSILON:
 		return 0
-	return ceili(kilograms / cart.stock.capacity * SFG_TRAYS_PER_CART - 0.001)
+	return ceili(kilograms / cart.stock.capacity * erp.catalog.logistics.sfg_store.trays_per_cart - 0.001)
 
 
 ## Where the worker stands beside a cart at the SFG dock, on the store side.
@@ -939,29 +979,30 @@ func _sfg_inward(cart: Cart) -> Vector3:
 ## "walk", "carry", "pick", "place". Both directions start and end at the cart, where the job
 ## started. Pure function of the cart and amount, so the view can replay it from the time left.
 func sfg_handling_steps(cart: Cart, kilograms: float, loading: bool) -> Array:
+	var rules: Dictionary = erp.catalog.logistics.sfg_store
 	var speed: float = settings[&"floor_speed"]
 	var at_cart := cart.position
 	var side := sfg_cart_side(cart)
 	var steps: Array = [["walk", at_cart.distance_to(side) / speed, at_cart, side, 0],
-		["check", SFG_CHECK_SECONDS, side, side, 0]]
+		["check", rules.check_seconds, side, side, 0]]
 	var trays := sfg_trays(cart, kilograms)
-	var tray_kg := cart.stock.capacity / SFG_TRAYS_PER_CART
+	var tray_kg: float = cart.stock.capacity / rules.trays_per_cart
 	var trip := 0
 	while trays > 0:
-		var carried := mini(trays, SFG_TRAYS_PER_TRIP)
+		var carried := mini(trays, rules.trays_per_trip)
 		trays -= carried
 		var shelf := sfg_shelf_point(cart, trip)
 		var walk := side.distance_to(shelf) / speed
-		var carry := side.distance_to(shelf) / (speed * Operator.carry_pace(carried * tray_kg))
+		var carry := side.distance_to(shelf) / (speed * Logistics.carry_pace(erp.catalog.logistics, carried * tray_kg))
 		if loading:
 			steps.append(["walk", walk, side, shelf, 0])
-			steps.append(["pick", SFG_PICK_SECONDS, shelf, shelf, carried])
+			steps.append(["pick", rules.pick_seconds, shelf, shelf, carried])
 			steps.append(["carry", carry, shelf, side, carried])
-			steps.append(["place", SFG_PLACE_SECONDS, side, side, carried])
+			steps.append(["place", rules.place_seconds, side, side, carried])
 		else:
-			steps.append(["pick", SFG_PICK_SECONDS, side, side, carried])
+			steps.append(["pick", rules.pick_seconds, side, side, carried])
 			steps.append(["carry", carry, side, shelf, carried])
-			steps.append(["place", SFG_PLACE_SECONDS, shelf, shelf, carried])
+			steps.append(["place", rules.place_seconds, shelf, shelf, carried])
 			steps.append(["walk", walk, shelf, side, 0])
 		trip += 1
 	steps.append(["walk", side.distance_to(at_cart) / speed, side, at_cart, 0])
@@ -1003,7 +1044,7 @@ func sfg_handling_pose(worker: Operator, ahead: float = 0.0) -> Dictionary:
 				face = job.cart.position if by_cart else from + _sfg_inward(job.cart)
 			return {"position": from.lerp(to, t), "face": face, "kind": kind,
 				"in_hand": int(step[4]) if kind == "carry" or (kind == "pick" and t >= 0.5) or (kind == "place" and t < 0.5) else 0,
-				"moved_kg": minf(job.amount, moved * job.cart.stock.capacity / SFG_TRAYS_PER_CART),
+				"moved_kg": minf(job.amount, moved * job.cart.stock.capacity / erp.catalog.logistics.sfg_store.trays_per_cart),
 				"loading": loading}
 		elapsed -= seconds
 		if step[0] == ("place" if loading else "pick"):
@@ -1043,7 +1084,7 @@ func _advance_forklift() -> void:
 			_request_forklift_job()
 		LiftPhase.TO_PALLET:
 			_lift_phase = LiftPhase.PICK_UP
-			forklift.work(LIFT_HANDLING_SECONDS, Operator.State.LOADING)
+			forklift.work(erp.catalog.logistics.forklift.handling_seconds, Operator.State.LOADING)
 		LiftPhase.PICK_UP:
 			lift_load = staged_pallets[_lift_pickup_slot]
 			staged_pallets[_lift_pickup_slot] = null
@@ -1072,7 +1113,8 @@ func _advance_forklift() -> void:
 
 ## Time to lift a pallet into the slot and clear the forks: the floor takes the base time, each rack level adds mast travel.
 func storage_handling_seconds(slot: int) -> float:
-	return LIFT_HANDLING_SECONDS + LIFT_LEVEL_SECONDS * layout.warehouse_level(slot)
+	var rules: Dictionary = erp.catalog.logistics.forklift
+	return rules.handling_seconds + rules.seconds_per_level * layout.warehouse_level(slot)
 
 
 func slot_name(slot: int) -> String:

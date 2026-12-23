@@ -10,6 +10,7 @@ extends RefCounted
 const Scheduling = preload("res://erp/scheduling.gd")
 const Clock = preload("res://erp/clock.gd")
 const EPS := 0.000001
+## Used by saves made before scheduling.json carried reschedule_tolerance_seconds.
 const RESCHEDULE_TOLERANCE := 1800.0
 const RECEIPT_KINDS := ["Open PO", "Scheduled order", "Production proposal", "Purchase proposal",
 	"Firmed planned order", "Firmed requisition"]
@@ -458,6 +459,7 @@ func _exception(kind: String, code: String, element: String, date: float, messag
 func _receipt_exceptions(code: String, receipts: Array) -> void:
 	var unit: String = book.catalog.materials[code].unit
 	var rounding: float = book.catalog.planning(code).rounding
+	var tolerance := float(book.catalog.scheduling.get("reschedule_tolerance_seconds", RESCHEDULE_TOLERANCE))
 	for receipt in receipts:
 		if not receipt.movable:
 			if receipt.left >= receipt.qty - EPS:
@@ -468,7 +470,7 @@ func _receipt_exceptions(code: String, receipts: Array) -> void:
 			continue
 		if receipt.left > maxf(EPS * 1000.0, rounding):
 			_exception("excess", code, receipt.id, receipt.date, "Excess %s %s · reduce the quantity" % [_q(receipt.left), unit])
-		if is_finite(receipt.first_use) and receipt.first_use > receipt.first + RESCHEDULE_TOLERANCE:
+		if is_finite(receipt.first_use) and receipt.first_use > receipt.first + tolerance:
 			_exception("reschedule_out", code, receipt.id, receipt.date,
 				"Postpone by %s to %s" % [_span(receipt.first_use - receipt.first), _clock(receipt.first_use)])
 
